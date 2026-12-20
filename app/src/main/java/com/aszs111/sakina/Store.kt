@@ -134,4 +134,11 @@ object Store {
     fun lastFiredText(c: Context) = sp(c).getString("lastFiredText", "") ?: ""
     fun setLastFired(c: Context, t: Long, text: String) =
         sp(c).edit().putLong("lastFiredAt", t).putString("lastFiredText", text).apply()
+
+    /** تحديث المدينة تلقائيًا حسب الموقع (مفعّل افتراضيًا) */
+    fun autoCity(c: Context) = sp(c).getBoolean("autoCity", true)
+    fun setAutoCity(c: Context, v: Boolean) = sp(c).edit().putBoolean("autoCity", v).commit()
+
+    fun cityCountry(c: Context): String? = sp(c).getString("cityCountry", null)
+    fun setCityCountry(c: Context, v: String?) = sp(c).edit().putString("cityCountry", v).commit()
 }

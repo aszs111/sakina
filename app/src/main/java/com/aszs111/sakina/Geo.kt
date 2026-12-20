@@ -121,6 +121,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         GeofenceManager.sync(c)
         AlertScheduler.refreshAll(c)
+        AutoCity.schedule(c)
+        AutoCity.checkSoon(c)
     }
 }
 

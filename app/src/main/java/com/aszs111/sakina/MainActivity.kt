@@ -80,6 +80,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import java.text.SimpleDateFormat
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -98,12 +100,21 @@ fun MainScreen() {
     val ctx = LocalContext.current
     // يتغير كلما عدنا للتطبيق أو حدث تعديل، فيعيد قراءة الحالة
     var tick by remember { mutableIntStateOf(0) }
+    val autoScope = androidx.compose.runtime.rememberCoroutineScope()
     fun refresh() { tick++ }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         refresh()
         GeofenceManager.sync(ctx)
         AlertScheduler.scheduleNext(ctx)
         PrayerWidget.updateAll(ctx)
+        // تحديث المدينة تلقائيًا إن تغيّر المكان
+        autoScope.launch {
+            val changed = withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { AutoCity.runCheck(ctx) }.getOrDefault(false) }
+            if (changed) {
+                refresh()
+                android.widget.Toast.makeText(ctx, "تحدّثت المواقيت إلى ${Store.cityName(ctx)}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 

@@ -305,13 +305,21 @@ fun CityCard(tick: Int, onChanged: () -> Unit, onCityMap: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
 
-    fun apply(r: CityResult, tzKnown: String?) {
+    var auto by remember(t) { mutableStateOf(Store.autoCity(ctx)) }
+
+    fun apply(r: CityResult, tzKnown: String?, manual: Boolean = true) {
         busy = true
         msg = "جارٍ ضبط المدينة…"
         scope.launch {
             val tz = tzKnown ?: withContext(Dispatchers.IO) { CityApi.timezone(r.lat, r.lng) }
             Store.setCity(ctx, r.name, r.lat, r.lng, tz ?: TimeZone.getDefault().id)
             Store.setMethod(ctx, methodForCountry(r.country))
+            Store.setCityCountry(ctx, r.country)
+            if (manual && Store.autoCity(ctx)) {
+                // اختيار مدينة بعينها يوقف التحديث التلقائي حتى لا يُستبدل بالموقع
+                Store.setAutoCity(ctx, false)
+                AutoCity.schedule(ctx)
+            }
             AlertScheduler.refreshAll(ctx)
             busy = false
             results = emptyList()
@@ -341,7 +349,7 @@ fun CityCard(tick: Int, onChanged: () -> Unit, onCityMap: () -> Unit) {
                     val r = withContext(Dispatchers.IO) { CityApi.reverse(loc.latitude, loc.longitude) }
                         ?: CityResult("موقعي الحالي", "", loc.latitude, loc.longitude, null)
                     // الموقع الحالي: منطقة الجوال الزمنية هي الصحيحة
-                    apply(r, TimeZone.getDefault().id)
+                    apply(r, TimeZone.getDefault().id, manual = false)
                 }
             }
             .addOnFailureListener { busy = false; msg = "تعذّر تحديد الموقع" }
@@ -352,6 +360,35 @@ fun CityCard(tick: Int, onChanged: () -> Unit, onCityMap: () -> Unit) {
         if (city != null) {
             Text(city, style = MaterialTheme.typography.titleMedium, color = Green, fontWeight = FontWeight.SemiBold)
             Text("المنطقة الزمنية: ${Store.cityTz(ctx)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("تحديث تلقائي حسب موقعي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (auto && !Perms.background(ctx))
+                        "يعمل عند فتح التطبيق. وليعمل في الخلفية أيضًا اسمح بالموقع «طوال الوقت»."
+                    else "إذا انتقلت أكثر من ١٠ كم تتغيّر المدينة والمواقيت وحدها.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.Gray,
+                )
+            }
+            Switch(checked = auto, onCheckedChange = { v ->
+                auto = v
+                Store.setAutoCity(ctx, v)
+                AutoCity.schedule(ctx)
+                if (v) {
+                    if (!Perms.fine(ctx)) {
+                        locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    } else {
+                        busy = true; msg = "جارٍ تحديد موقعك…"
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { AutoCity.runCheck(ctx) } }
+                            busy = false; msg = null
+                            onChanged()
+                        }
+                    }
+                }
+            })
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = { useGps() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
