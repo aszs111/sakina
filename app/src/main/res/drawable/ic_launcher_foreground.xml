@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- base -->
+    <path android:fillColor="#F7F3EA" android:pathData="M30,74 L78,74 L78,78 L30,78 Z" />
+    <!-- body -->
+    <path android:fillColor="#F7F3EA" android:pathData="M36,58 L72,58 L72,74 L36,74 Z" />
+    <!-- dome -->
+    <path android:fillColor="#F7F3EA" android:pathData="M36,58 C36,46 44,40 54,36 C64,40 72,46 72,58 Z" />
+    <!-- dome tip -->
+    <path android:fillColor="#F7F3EA" android:pathData="M53.2,30 L54.8,30 L54.8,36.5 L53.2,36.5 Z" />
+    <!-- door -->
+    <path android:fillColor="#1B5E4B" android:pathData="M50,74 L50,66 C50,63 52,61.5 54,61.5 C56,61.5 58,63 58,66 L58,74 Z" />
+    <!-- crescent (gold) -->
+    <path android:fillColor="#D9B45A" android:pathData="M54,22 A5,5 0 1,0 58.5,29 A4,4 0 1,1 54,22 Z" />
+    <!-- mute sign -->
+    <path android:strokeColor="#D9B45A" android:strokeWidth="2.6" android:strokeLineCap="round"
+        android:pathData="M27,48 L33,54 M33,48 L27,54" />
+</vector>

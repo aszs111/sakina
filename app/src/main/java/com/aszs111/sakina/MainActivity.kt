@@ -1,0 +1,566 @@
+package com.aszs111.sakina
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { SakinaTheme { MainScreen() } }
+    }
+}
+
+private val timeFmt = SimpleDateFormat("h:mm a", Locale("ar"))
+
+@Composable
+fun MainScreen() {
+    val ctx = LocalContext.current
+    // يتغير كلما عدنا للتطبيق أو حدث تعديل، فيعيد قراءة الحالة
+    var tick by remember { mutableIntStateOf(0) }
+    fun refresh() { tick++ }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refresh()
+        GeofenceManager.sync(ctx)
+    }
+
+    // قراءة الحالة (تعتمد على tick)
+    val t = tick
+    val mosques = remember(t) { Store.mosques(ctx) }
+    val enabled = remember(t) { Store.isEnabled(ctx) }
+    val inside = remember(t) { Store.inside(ctx) }
+    val silenced = remember(t) { Store.silencedByApp(ctx) }
+    val delay = remember(t) { Store.delaySec(ctx) }
+    val precise = remember(t) { Store.precise(ctx) }
+
+    var editing by remember { mutableStateOf<Mosque?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Mosque?>(null) }
+
+    fun saveList(list: List<Mosque>) {
+        Store.saveMosques(ctx, list)
+        GeofenceManager.sync(ctx)
+        refresh()
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(bottom = 32.dp),
+    ) {
+        item { Header() }
+
+        item {
+            StatusCard(
+                enabled = enabled,
+                silenced = silenced,
+                insideNames = mosques.filter { it.id in inside }.map { it.name },
+                onToggle = { v ->
+                    Store.setEnabled(ctx, v)
+                    if (!v) SilenceController.resetAll(ctx)
+                    GeofenceManager.sync(ctx)
+                    refresh()
+                },
+            )
+        }
+
+        item { PermissionsCard(tick = t, onChanged = { refresh(); GeofenceManager.sync(ctx) }) }
+
+        item { PrayerCard(mosques) }
+
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("مساجدي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Filled.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("إضافة مسجد")
+                }
+            }
+        }
+
+        if (mosques.isEmpty()) {
+            item {
+                SCard {
+                    Text(
+                        "لم تُضف أي مسجد بعد.\nادخل مسجدك، واضغط «إضافة مسجد» ثم «موقعي الحالي»، واختر نصف قطر النطاق. " +
+                            "إذا دخلت هذا النطاق صار الجوال صامتًا تمامًا، وإذا خرجت منه رجع لوضعه الطبيعي.",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        }
+
+        items(mosques, key = { it.id }) { m ->
+            MosqueItem(
+                m = m,
+                isInside = m.id in inside,
+                onClick = { editing = m },
+                onToggle = { v -> saveList(mosques.map { if (it.id == m.id) it.copy(enabled = v) else it }) },
+                onDelete = { deleting = m },
+            )
+        }
+
+        item {
+            SettingsCard(
+                delay = delay,
+                precise = precise,
+                onDelay = { Store.setDelaySec(ctx, it); refresh() },
+                onPrecise = { v ->
+                    Store.setPrecise(ctx, v)
+                    GeofenceManager.sync(ctx)
+                    refresh()
+                },
+            )
+        }
+
+        item {
+            Text(
+                "ملاحظة: «عدم الإزعاج الكامل» يوقف الرنين والاهتزاز والإشعارات والمنبّهات حتى تخرج من المسجد.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.Gray,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+        }
+    }
+
+    if (adding || editing != null) {
+        MosqueDialog(
+            initial = editing,
+            onDismiss = { adding = false; editing = null },
+            onSave = { m ->
+                val list = if (mosques.any { it.id == m.id }) mosques.map { if (it.id == m.id) m else it } else mosques + m
+                saveList(list)
+                adding = false; editing = null
+            },
+        )
+    }
+
+    deleting?.let { m ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("حذف ${m.name}؟") },
+            text = { Text("سيتوقف الصمت التلقائي لهذا المسجد.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    saveList(mosques.filter { it.id != m.id })
+                    deleting = null
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("إلغاء") } },
+        )
+    }
+}
+
+@Composable
+private fun Header() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Green)
+            .statusBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+    ) {
+        Text("سكينة", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, fontFamily = Markazi)
+        Text("صمتٌ تلقائي إذا دخلت المسجد", color = Color(0xFFE9DFC4), fontSize = 22.sp, fontFamily = Markazi)
+    }
+}
+
+@Composable
+private fun SCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun StatusCard(enabled: Boolean, silenced: Boolean, insideNames: List<String>, onToggle: (Boolean) -> Unit) {
+    SCard(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("التشغيل التلقائي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                val status = when {
+                    !enabled -> "متوقف — لن يتغير وضع الجوال"
+                    silenced -> "الجوال صامت الآن — ${insideNames.joinToString("، ").ifEmpty { "داخل المسجد" }}"
+                    insideNames.isNotEmpty() -> "داخل ${insideNames.joinToString("، ")}"
+                    else -> "يعمل — خارج المساجد"
+                }
+                Text(status, style = MaterialTheme.typography.bodyLarge, color = if (silenced) Gold else Color.Gray)
+            }
+            Switch(checked = enabled, onCheckedChange = onToggle)
+        }
+    }
+}
+
+@Composable
+private fun PermissionsCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val fine = remember(t) { Perms.fine(ctx) }
+    val bg = remember(t) { Perms.background(ctx) }
+    val notif = remember(t) { Perms.notifications(ctx) }
+    val dnd = remember(t) { Perms.dnd(ctx) }
+    val battery = remember(t) { Perms.battery(ctx) }
+
+    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
+    val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onChanged() }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
+
+    if (fine && bg && notif && dnd && battery) return
+
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, tint = Gold)
+            Spacer(Modifier.width(8.dp))
+            Text("أذونات مطلوبة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(6.dp))
+        PermRow("الموقع", "لمعرفة دخولك المسجد", fine) {
+            locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PermRow("الموقع «طوال الوقت»", "اختر «السماح طوال الوقت» حتى يعمل والتطبيق مغلق", bg, enabledBtn = fine) {
+                bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
+        PermRow("عدم الإزعاج", "فعّل «سكينة» في القائمة حتى يستطيع إصمات الجوال", dnd) {
+            runCatching { ctx.startActivity(Perms.dndIntent()) }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            PermRow("الإشعارات", "للتنبيه قبل الصمت وإلغائه إن أردت", notif) {
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        PermRow("تجاهل توفير البطارية", "حتى لا يوقف النظام التطبيق في الخلفية", battery) {
+            runCatching { ctx.startActivity(Perms.batteryIntent(ctx)) }
+                .onFailure { runCatching { ctx.startActivity(Perms.appSettingsIntent(ctx)) } }
+        }
+    }
+}
+
+@Composable
+private fun PermRow(title: String, sub: String, ok: Boolean, enabledBtn: Boolean = true, onGrant: () -> Unit) {
+    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        }
+        if (ok) {
+            Icon(Icons.Filled.CheckCircle, null, tint = Green)
+        } else {
+            Button(onClick = onGrant, enabled = enabledBtn, shape = RoundedCornerShape(12.dp)) { Text("منح") }
+        }
+    }
+}
+
+@Composable
+private fun PrayerCard(mosques: List<Mosque>) {
+    val ctx = LocalContext.current
+    val point = mosques.firstOrNull()?.let { it.lat to it.lng }
+        ?: Store.lastLat(ctx)?.let { lat -> Store.lastLng(ctx)?.let { lat to it } }
+
+    SCard {
+        Text("أوقات الصلاة اليوم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (point == null) {
+            Text("أضف مسجدًا لعرض أوقات الصلاة حسب موقعه.", style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
+            return@SCard
+        }
+        val rows = remember(point) { runCatching { Prayer.today(point.first, point.second) }.getOrDefault(emptyList()) }
+        val now = Date()
+        val next = rows.filter { it.name != "الشروق" }.firstOrNull { it.time.after(now) }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            rows.forEach { r ->
+                val isNext = r == next
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 2.dp)
+                        .background(if (isNext) Green else Color.Transparent, RoundedCornerShape(12.dp))
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(r.name, fontFamily = Markazi, fontSize = 19.sp, color = if (isNext) Color.White else GreenDark, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        timeFmt.format(r.time),
+                        fontFamily = Markazi,
+                        fontSize = 17.sp,
+                        color = if (isNext) Color(0xFFE9DFC4) else Color.DarkGray,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        Text(
+            "حسب تقويم أم القرى" + (mosques.firstOrNull()?.let { " — موقع ${it.name}" } ?: ""),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.Gray,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun MosqueItem(m: Mosque, isInside: Boolean, onClick: () -> Unit, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+    SCard(Modifier.clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .background(if (isInside) Gold else MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.LocationOn, null, tint = if (isInside) Color.White else Green)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(m.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "نطاق ${m.radius} م" + if (isInside) " — أنت داخله الآن" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isInside) Gold else Color.Gray,
+                )
+            }
+            Switch(checked = m.enabled, onCheckedChange = onToggle)
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "حذف", tint = Color.Gray) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(delay: Int, precise: Boolean, onDelay: (Int) -> Unit, onPrecise: (Boolean) -> Unit) {
+    SCard(Modifier.padding(top = 12.dp)) {
+        Text("الإعدادات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("الإشعار قبل الصمت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("يظهر إشعار فيه زر «ليس هذه المرة» قبل أن يصمت الجوال.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "فوري", 10 to "١٠ ث", 30 to "٣٠ ث", 60 to "دقيقة").forEach { (v, label) ->
+                FilterChip(selected = delay == v, onClick = { onDelay(v) }, label = { Text(label) })
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("الوضع الدقيق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "يتابع الموقع كل نصف دقيقة تقريبًا ليصمت ويرجع أسرع، ويستهلك بطارية أكثر. فعّله إذا تأخر الصمت في جوالك.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.Gray,
+                )
+            }
+            Switch(checked = precise, onCheckedChange = onPrecise)
+        }
+    }
+}
+
+// ---------------- نافذة إضافة/تعديل مسجد ----------------
+@SuppressLint("MissingPermission")
+@Composable
+private fun MosqueDialog(initial: Mosque?, onDismiss: () -> Unit, onSave: (Mosque) -> Unit) {
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var lat by remember { mutableStateOf(initial?.lat) }
+    var lng by remember { mutableStateOf(initial?.lng) }
+    var radius by remember { mutableStateOf((initial?.radius ?: 80).toFloat()) }
+    var pasted by remember { mutableStateOf("") }
+    var locating by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+
+    fun useCurrent() {
+        if (!Perms.fine(ctx)) {
+            toast(ctx, "امنح إذن الموقع أولًا")
+            return
+        }
+        locating = true
+        info = "جارٍ تحديد موقعك…"
+        LocationServices.getFusedLocationProviderClient(ctx)
+            .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+            .addOnSuccessListener { loc ->
+                locating = false
+                if (loc == null) {
+                    info = "تعذّر تحديد الموقع، حاول مرة أخرى قرب باب المسجد أو نافذته."
+                } else {
+                    lat = loc.latitude; lng = loc.longitude
+                    Store.setLast(ctx, loc.latitude, loc.longitude)
+                    info = "تم — دقة القياس نحو ${loc.accuracy.toInt()} م"
+                }
+            }
+            .addOnFailureListener { locating = false; info = "تعذّر تحديد الموقع." }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "إضافة مسجد" else "تعديل المسجد", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("اسم المسجد") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { useCurrent() },
+                    enabled = !locating,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Filled.LocationOn, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("موقعي الحالي (وأنا في المسجد)")
+                }
+                info?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Gold, modifier = Modifier.padding(top = 4.dp)) }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pasted,
+                    onValueChange = { v ->
+                        pasted = v
+                        parseCoords(v)?.let { (a, b) -> lat = a; lng = b; info = "تم أخذ الإحداثيات من النص" }
+                    },
+                    label = { Text("أو الصق إحداثيات أو رابط خرائط") },
+                    placeholder = { Text("24.7136, 46.6753") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (lat != null && lng != null) {
+                    Text(
+                        "النقطة: %.5f، %.5f".format(Locale.US, lat, lng),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("نصف قطر النطاق: ${radius.toInt()} م", style = MaterialTheme.typography.titleMedium)
+                Slider(value = radius, onValueChange = { radius = it }, valueRange = 40f..300f, steps = 25)
+                Text(
+                    "يصمت الجوال إذا دخلت هذه الدائرة ويرجع إذا خرجت منها. ٨٠–١٠٠ م مناسب لأغلب المساجد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && lat != null && lng != null,
+                onClick = {
+                    onSave(
+                        Mosque(
+                            id = initial?.id ?: UUID.randomUUID().toString(),
+                            name = name.trim(),
+                            lat = lat!!,
+                            lng = lng!!,
+                            radius = radius.toInt(),
+                            enabled = initial?.enabled ?: true,
+                        )
+                    )
+                },
+            ) { Text("حفظ", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss, colors = ButtonDefaults.outlinedButtonColors()) { Text("إلغاء") } },
+    )
+}
+
+/** يستخرج خط العرض والطول من نص مثل «24.71, 46.67» أو رابط خرائط قوقل */
+private fun parseCoords(s: String): Pair<Double, Double>? {
+    val normalized = s
+        .replace('٫', '.')
+        .map { ch -> if (ch in '٠'..'٩') ('0' + (ch - '٠')) else ch }
+        .joinToString("")
+    val r = Regex("""(-?\d{1,2}\.\d+)\s*[,،]\s*(-?\d{1,3}\.\d+)""")
+    val m = r.find(normalized) ?: return null
+    val a = m.groupValues[1].toDoubleOrNull() ?: return null
+    val b = m.groupValues[2].toDoubleOrNull() ?: return null
+    if (a !in -90.0..90.0 || b !in -180.0..180.0) return null
+    return a to b
+}
+
+private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_SHORT).show()
