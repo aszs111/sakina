@@ -2,6 +2,7 @@ package com.aszs111.sakina
 
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioManager
 import android.location.Location
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -123,8 +124,22 @@ object SilenceController {
         dropMissing(c)
     }
 
+    /** الأصوات التي تُكتم في المسجد (الرنين والإشعارات والمنبهات وأصوات النظام) */
+    private val STREAMS = intArrayOf(
+        AudioManager.STREAM_RING,
+        AudioManager.STREAM_NOTIFICATION,
+        AudioManager.STREAM_ALARM,
+        AudioManager.STREAM_SYSTEM,
+    )
+
+    /**
+     * إصمات تام بثلاث طبقات، لأن بعض الجوالات (خاصة أندرويد ١٥ وواجهات الشركات) تتجاهل إحداها:
+     * ١) وضع «عدم الإزعاج» الكامل  ٢) الجرس على «صامت»  ٣) كتم الرنين والإشعارات والمنبهات.
+     * ثم نتحقق فعلًا أن الجوال صار صامتًا.
+     */
     fun applySilence(c: Context): Boolean {
         val nm = c.getSystemService(NotificationManager::class.java)
+        val audio = c.getSystemService(AudioManager::class.java)
         if (!nm.isNotificationPolicyAccessGranted) {
             Notifs.needDnd(c)
             return false
@@ -134,22 +149,53 @@ object SilenceController {
             c,
             if (current == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) NotificationManager.INTERRUPTION_FILTER_ALL else current
         )
-        return runCatching {
-            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
-            Store.setSilencedByApp(c, true)
-            true
-        }.getOrDefault(false)
+        Store.setPrevRinger(c, audio.ringerMode)
+
+        // ١) عدم الإزعاج
+        runCatching { nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE) }
+        // ٢) الجرس صامت
+        runCatching { audio.ringerMode = AudioManager.RINGER_MODE_SILENT }
+        // ٣) كتم القنوات (نحفظ ما كتمناه نحن فقط حتى نرجعه)
+        val muted = mutableSetOf<String>()
+        STREAMS.forEach { st ->
+            runCatching {
+                if (!audio.isStreamMute(st)) {
+                    audio.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0)
+                    if (audio.isStreamMute(st)) muted += st.toString()
+                }
+            }
+        }
+        Store.setMutedStreams(c, muted)
+
+        val ok = nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+            audio.ringerMode == AudioManager.RINGER_MODE_SILENT ||
+            audio.isStreamMute(AudioManager.STREAM_RING)
+        Store.setSilencedByApp(c, true) // حتى نرجع ما غيّرناه عند الخروج
+        if (!ok) Notifs.silenceFailed(c)
+        return ok
     }
 
     fun restore(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        if (nm.isNotificationPolicyAccessGranted &&
-            nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
-        ) {
-            var prev = Store.prevFilter(c)
-            if (prev == NotificationManager.INTERRUPTION_FILTER_NONE) prev = NotificationManager.INTERRUPTION_FILTER_ALL
-            runCatching { nm.setInterruptionFilter(prev) }
+        val audio = c.getSystemService(AudioManager::class.java)
+        if (nm.isNotificationPolicyAccessGranted) {
+            // ٣) إلغاء الكتم الذي فعلناه نحن فقط
+            Store.mutedStreams(c).mapNotNull { it.toIntOrNull() }.forEach { st ->
+                runCatching { audio.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0) }
+            }
+            // ١) عدم الإزعاج
+            if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) {
+                var prev = Store.prevFilter(c)
+                if (prev == NotificationManager.INTERRUPTION_FILTER_NONE) prev = NotificationManager.INTERRUPTION_FILTER_ALL
+                runCatching { nm.setInterruptionFilter(prev) }
+            }
+            // ٢) الجرس: نرجعه لما كان عليه إن بقي صامتًا
+            if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) {
+                val prevRinger = Store.prevRinger(c)
+                if (prevRinger != AudioManager.RINGER_MODE_SILENT) runCatching { audio.ringerMode = prevRinger }
+            }
         }
+        Store.setMutedStreams(c, emptySet())
         Store.setSilencedByApp(c, false)
     }
 }

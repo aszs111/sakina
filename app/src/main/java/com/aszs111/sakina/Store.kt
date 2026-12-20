@@ -141,4 +141,10 @@ object Store {
 
     fun cityCountry(c: Context): String? = sp(c).getString("cityCountry", null)
     fun setCityCountry(c: Context, v: String?) = sp(c).edit().putString("cityCountry", v).commit()
+
+    fun prevRinger(c: Context) = sp(c).getInt("prevRinger", android.media.AudioManager.RINGER_MODE_NORMAL)
+    fun setPrevRinger(c: Context, v: Int) = sp(c).edit().putInt("prevRinger", v).commit()
+
+    fun mutedStreams(c: Context): Set<String> = sp(c).getStringSet("mutedStreams", emptySet())!!.toSet()
+    fun setMutedStreams(c: Context, v: Set<String>) = sp(c).edit().putStringSet("mutedStreams", HashSet(v)).commit()
 }

@@ -11,9 +11,9 @@ android {
     defaultConfig {
         applicationId = "com.aszs111.sakina"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "1.7.0"
+        versionName = "1.7.1"
     }
 
     signingConfigs {

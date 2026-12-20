@@ -115,6 +115,18 @@ object Notifs {
         post(c, ID_DND, n)
     }
 
+    fun silenceFailed(c: Context) {
+        val pi = PendingIntent.getActivity(
+            c, 8, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = base(c, "لم يستطع سكينة إصمات الجوال", "جوالك رفض تغيير وضع الصوت. افتح سكينة ← الإعدادات ← صمت المسجد، وأعد منح إذن «عدم الإزعاج».")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        post(c, ID_DND, n)
+    }
+
     fun cancelPending(c: Context) {
         // يُلغى إشعار المهلة فقط إذا لم يكن الجوال صامتًا (إشعار الصمت يُستبدل لاحقًا)
         if (!Store.silencedByApp(c)) cancelStatus(c)
