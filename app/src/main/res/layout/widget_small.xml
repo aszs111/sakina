@@ -10,14 +10,6 @@
     android:padding="10dp">
 
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFamily="@font/markazi"
-        android:text="الصلاة القادمة"
-        android:textColor="#E9DFC4"
-        android:textSize="14sp" />
-
-    <TextView
         android:id="@+id/s_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -25,7 +17,7 @@
         android:maxLines="1"
         android:text="—"
         android:textColor="#FFFFFF"
-        android:textSize="32sp"
+        android:textSize="36sp"
         android:textStyle="bold" />
 
     <TextView

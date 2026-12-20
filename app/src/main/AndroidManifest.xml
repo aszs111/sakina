@@ -89,7 +89,7 @@
         <receiver
             android:name=".PrayerWidgetSmall"
             android:exported="true"
-            android:label="الصلاة القادمة (مربع)">
+            android:label="@string/blank_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
