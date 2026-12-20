@@ -206,6 +206,7 @@ class PrayerWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) update(c, mgr, ids)
             val small = mgr.getAppWidgetIds(ComponentName(c, PrayerWidgetSmall::class.java))
             if (small.isNotEmpty()) PrayerWidgetSmall.update(c, mgr, small)
+            QiblaWidget.updateAll(c)
         }
 
         fun update(c: Context, mgr: AppWidgetManager, ids: IntArray) {

@@ -153,6 +153,22 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
             }
         }
 
+        // ---------- القبلة ----------
+        item {
+            OutlinedButton(
+                onClick = { ctx.startActivity(Intent(ctx, QiblaActivity::class.java)) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_qibla), null, tint = Green,
+                    modifier = Modifier.width(26.dp).height(26.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("اتجاه القبلة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+
         // ---------- مواقيت اليوم ----------
         item {
             SCard {

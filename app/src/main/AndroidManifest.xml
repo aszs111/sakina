@@ -33,6 +33,24 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".QiblaActivity"
+            android:exported="false"
+            android:label="القبلة"
+            android:screenOrientation="portrait" />
+
+        <receiver
+            android:name=".QiblaWidget"
+            android:exported="true"
+            android:label="القبلة">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_qibla_info" />
+        </receiver>
+
         <receiver
             android:name=".GeofenceReceiver"
             android:exported="false" />
