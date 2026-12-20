@@ -169,7 +169,8 @@ fun CityMapPicker(onDismiss: () -> Unit, onDone: () -> Unit) {
     val fmt = remember(zone) { java.text.SimpleDateFormat("h:mm a", Locale("ar")).apply { timeZone = zone } }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
 
             // علامة + في المنتصف (لا تعترض اللمس)
@@ -204,24 +205,22 @@ fun CityMapPicker(onDismiss: () -> Unit, onDone: () -> Unit) {
                 }
             }
 
-            // اللوحة السفلية
-            Column(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+            ExtendedFloatingActionButton(
+                onClick = { goToMyLocation() },
+                containerColor = Color.White,
+                contentColor = Green,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
             ) {
-                ExtendedFloatingActionButton(
-                    onClick = { goToMyLocation() },
-                    containerColor = Color.White,
-                    contentColor = Green,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(12.dp),
-                ) {
-                    Icon(Icons.Filled.LocationOn, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (Perms.fine(ctx)) "موقعي الحالي" else "موقعي (يحتاج إذن الموقع)", fontFamily = Markazi, fontSize = 19.sp)
-                }
+                Icon(Icons.Filled.LocationOn, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (Perms.fine(ctx)) "موقعي الحالي" else "موقعي (يحتاج إذن الموقع)", fontFamily = Markazi, fontSize = 19.sp)
+            }
+        }
+
+            // اللوحة السفلية (خارج الخريطة حتى تبقى العلامة في وسط الخريطة الظاهرة)
+            run {
                 Surface(
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                     color = CardBg,
