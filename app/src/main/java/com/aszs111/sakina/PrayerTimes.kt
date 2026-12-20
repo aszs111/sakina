@@ -60,13 +60,17 @@ object Prayer {
     fun forDay(c: Context, dayOffset: Int): List<PrayerRow> {
         val lat = Store.cityLat(c) ?: return emptyList()
         val lng = Store.cityLng(c) ?: return emptyList()
-        val zone = tz(c)
+        return forPoint(lat, lng, tz(c), Store.method(c), Store.hanafi(c), dayOffset)
+    }
+
+    /** مواقيت أي نقطة في العالم بمنطقة زمنية وطريقة حساب محددتين */
+    fun forPoint(lat: Double, lng: Double, zone: TimeZone, methodKey: String, hanafi: Boolean, dayOffset: Int = 0): List<PrayerRow> {
         val cal = Calendar.getInstance(zone)
         cal.add(Calendar.DAY_OF_YEAR, dayOffset)
         val dc = DateComponents(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-        val method = runCatching { CalculationMethod.valueOf(Store.method(c)) }.getOrDefault(CalculationMethod.MUSLIM_WORLD_LEAGUE)
+        val method = runCatching { CalculationMethod.valueOf(methodKey) }.getOrDefault(CalculationMethod.MUSLIM_WORLD_LEAGUE)
         val params = method.parameters
-        params.madhab = if (Store.hanafi(c)) Madhab.HANAFI else Madhab.SHAFI
+        params.madhab = if (hanafi) Madhab.HANAFI else Madhab.SHAFI
         val pt = PrayerTimes(Coordinates(lat, lng), dc, params)
 
         val friday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
@@ -81,6 +85,12 @@ object Prayer {
             PrayerRow("maghrib", "المغرب", pt.maghrib),
             PrayerRow("isha", "العشاء", isha),
         )
+    }
+
+    /** منطقة زمنية تقريبية من خط الطول (عند تعذّر معرفة الصحيحة) */
+    fun approxZone(lng: Double): TimeZone {
+        val h = Math.round(lng / 15.0).toInt().coerceIn(-12, 14)
+        return TimeZone.getTimeZone(if (h >= 0) "GMT+$h" else "GMT$h")
     }
 
     /** الصلاة القادمة (دون الشروق) */

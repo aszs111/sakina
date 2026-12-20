@@ -75,7 +75,7 @@ import java.util.TimeZone
 
 // ======================= تبويب المواقيت =======================
 @Composable
-fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTrends: () -> Unit) {
+fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTrends: () -> Unit, onCityMap: () -> Unit) {
     val ctx = LocalContext.current
     val t = tick
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -94,7 +94,7 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
                     Text("تُحسب مواقيت الصلاة لأي مدينة في العالم.", style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
                 }
             }
-            item { CityCard(tick = t, onChanged = onRefresh) }
+            item { CityCard(tick = t, onChanged = onRefresh, onCityMap = onCityMap) }
         }
         return
     }
@@ -264,12 +264,12 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
 
 // ======================= تبويب الإعدادات =======================
 @Composable
-fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit) {
+fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onCityMap: () -> Unit) {
     val ctx = LocalContext.current
     val count = remember(tick) { Store.mosques(ctx).size }
     val on = remember(tick) { Store.isEnabled(ctx) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
-        item { CityCard(tick = tick, onChanged = onRefresh) }
+        item { CityCard(tick = tick, onChanged = onRefresh, onCityMap = onCityMap) }
         item {
             SCard(Modifier.clickable { onOpenMosques() }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +294,7 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit) {
 
 @SuppressLint("MissingPermission")
 @Composable
-fun CityCard(tick: Int, onChanged: () -> Unit) {
+fun CityCard(tick: Int, onChanged: () -> Unit, onCityMap: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -358,6 +358,10 @@ fun CityCard(tick: Int, onChanged: () -> Unit) {
             Icon(Icons.Filled.LocationOn, null)
             Spacer(Modifier.width(6.dp))
             Text("استخدام موقعي الحالي")
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = onCityMap, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            Text("＋  اختيار من الخريطة (أي مكان في العالم)")
         }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(

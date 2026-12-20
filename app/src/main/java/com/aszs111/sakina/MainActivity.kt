@@ -119,6 +119,7 @@ fun MainScreen() {
     // مسودة المسجد في نافذة الإضافة/التعديل، والخريطة شاشة كاملة فوق التطبيق
     var draft by remember { mutableStateOf<Draft?>(null) }
     var mapOpen by remember { mutableStateOf(false) }
+    var cityMapOpen by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Mosque?>(null) }
 
     fun saveList(list: List<Mosque>) {
@@ -130,7 +131,7 @@ fun MainScreen() {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     // ٠ المواقيت (الرئيسية) — ٢ الإعدادات — ١ صمت المسجد (من داخل الإعدادات)
-    androidx.activity.compose.BackHandler(enabled = tab != 0 && !mapOpen) { tab = if (tab == 1) 2 else 0 }
+    androidx.activity.compose.BackHandler(enabled = tab != 0 && !mapOpen && !cityMapOpen) { tab = if (tab == 1) 2 else 0 }
     Header(
         title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; 3 -> "تغيّر المواقيت"; else -> "سكينة" },
         onBack = if (tab == 0) null else ({ tab = if (tab == 1) 2 else 0 }),
@@ -138,9 +139,9 @@ fun MainScreen() {
     )
     Box(Modifier.weight(1f).navigationBarsPadding()) {
     when (tab) {
-    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 })
+    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 }, onCityMap = { cityMapOpen = true })
     3 -> TrendsScreen()
-    2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 })
+    2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 }, onCityMap = { cityMapOpen = true })
     else -> LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
@@ -281,6 +282,10 @@ fun MainScreen() {
                 )
             },
         )
+    }
+
+    if (cityMapOpen) {
+        CityMapPicker(onDismiss = { cityMapOpen = false }, onDone = { cityMapOpen = false; refresh() })
     }
     }
 }
