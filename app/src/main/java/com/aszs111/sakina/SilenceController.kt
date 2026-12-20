@@ -175,6 +175,20 @@ object SilenceController {
         return ok
     }
 
+    /** يطبّق الصمت ويرجع نتيجة كل طريقة (للتجربة) */
+    fun diagnose(c: Context): List<Pair<String, Boolean>> {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val audio = c.getSystemService(AudioManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) return listOf("إذن «عدم الإزعاج» غير ممنوح" to false)
+        applySilence(c)
+        return listOf(
+            "وضع «عدم الإزعاج» الكامل" to (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE),
+            "الجرس على «صامت»" to (audio.ringerMode == AudioManager.RINGER_MODE_SILENT),
+            "كتم صوت الرنين" to audio.isStreamMute(AudioManager.STREAM_RING),
+            "كتم صوت الإشعارات" to audio.isStreamMute(AudioManager.STREAM_NOTIFICATION),
+        )
+    }
+
     fun restore(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         val audio = c.getSystemService(AudioManager::class.java)

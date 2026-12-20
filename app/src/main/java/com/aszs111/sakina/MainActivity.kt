@@ -173,6 +173,7 @@ fun MainScreen() {
         }
 
         item { PermissionsCard(tick = t, onChanged = { refresh(); GeofenceManager.sync(ctx) }) }
+        item { SilenceTestCard(enabled = !silenced) }
 
         item {
             Row(
@@ -181,17 +182,26 @@ fun MainScreen() {
                     .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("مساجدي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { draft = Draft.new(); mapOpen = true }, shape = RoundedCornerShape(14.dp)) {
+                Text("مساجدي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { draft = Draft.new(); mapOpen = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.LocationOn, null)
                     Spacer(Modifier.width(4.dp))
-                    Text("من الخريطة")
+                    Text("من الخريطة", maxLines = 1)
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { draft = Draft.new() }, shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { draft = Draft.new() }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.Add, null)
                     Spacer(Modifier.width(4.dp))
-                    Text("إضافة")
+                    Text("إضافة يدويًا", maxLines = 1)
                 }
             }
         }
@@ -392,13 +402,13 @@ private fun PermissionsCard(tick: Int, onChanged: () -> Unit) {
     val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onChanged() }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
 
-    if (fine && bg && notif && dnd && battery) return
+    val allOk = fine && bg && notif && dnd && battery
 
     SCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, null, tint = Gold)
+            if (allOk) Icon(Icons.Filled.CheckCircle, null, tint = Green) else Icon(Icons.Filled.Warning, null, tint = Gold)
             Spacer(Modifier.width(8.dp))
-            Text("أذونات مطلوبة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(if (allOk) "الأذونات كلها ممنوحة" else "أذونات مطلوبة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(6.dp))
         PermRow("الموقع", "لمعرفة دخولك المسجد", fine) {
@@ -474,7 +484,7 @@ private fun SettingsCard(delay: Int, precise: Boolean, onDelay: (Int) -> Unit, o
         Text("الإشعار قبل الصمت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text("يظهر إشعار فيه زر «ليس هذه المرة» قبل أن يصمت الجوال.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "فوري", 10 to "١٠ ث", 30 to "٣٠ ث", 60 to "دقيقة").forEach { (v, label) ->
+            listOf(0 to "فوري", 10 to "١٠ ث", 30 to "٣٠ ث", 60 to "٦٠ ث").forEach { (v, label) ->
                 FilterChip(selected = delay == v, onClick = { onDelay(v) }, label = { Text(label) })
             }
         }
@@ -627,3 +637,58 @@ private fun parseCoords(s: String): Pair<Double, Double>? {
 }
 
 private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_SHORT).show()
+
+/** تجربة الصمت الآن: يصمت الجوال ١٠ ثوانٍ ثم يبيّن أي طريقة نجحت في هذا الجوال */
+@Composable
+private fun SilenceTestCard(enabled: Boolean) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<List<Pair<String, Boolean>>?>(null) }
+    var left by remember { mutableIntStateOf(0) }
+
+    SCard {
+        Text("تجربة الصمت", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            "يصمت الجوال الآن ١٠ ثوانٍ كما يصمت في المسجد، ثم يرجع، ويبيّن لك ما نجح في جوالك.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.Gray,
+        )
+        Button(
+            onClick = {
+                running = true
+                report = null
+                scope.launch {
+                    report = SilenceController.diagnose(ctx)
+                    for (i in 10 downTo 1) { left = i; kotlinx.coroutines.delay(1000) }
+                    SilenceController.restore(ctx)
+                    running = false
+                }
+            },
+            enabled = enabled && !running,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) { Text(if (running) "الجوال صامت الآن… يرجع بعد ${String.format(Locale("ar"), "%d", left)} ث" else "تجربة الصمت الآن") }
+
+        report?.let { r ->
+            Spacer(Modifier.height(6.dp))
+            r.forEach { (label, ok) ->
+                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (ok) Icon(Icons.Filled.CheckCircle, null, tint = Green) else Icon(Icons.Filled.Warning, null, tint = Color(0xFFB3261E))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            val any = r.any { it.second }
+            Text(
+                if (any) "ما دام أحدها نجح فلن يرنّ الجوال. اتصل بنفسك من جوال آخر أثناء التجربة لتتأكد."
+                else "لم تنجح أي طريقة: أعد منح إذن «عدم الإزعاج» لسكينة، وأخبرني بنوع جوالك.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (any) Green else Color(0xFFB3261E),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
