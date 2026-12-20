@@ -9,6 +9,13 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,11 +86,11 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { SakinaTheme { MainScreen() } }
     }
 }
 
-private val timeFmt = SimpleDateFormat("h:mm a", Locale("ar"))
 
 @Composable
 fun MainScreen() {
@@ -94,7 +101,10 @@ fun MainScreen() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         refresh()
         GeofenceManager.sync(ctx)
+        AlertScheduler.scheduleNext(ctx)
+        PrayerWidget.updateAll(ctx)
     }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     // قراءة الحالة (تعتمد على tick)
     val t = tick
@@ -117,14 +127,16 @@ fun MainScreen() {
     }
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 32.dp),
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Header()
+    Box(Modifier.weight(1f)) {
+    when (tab) {
+    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 })
+    2 -> SettingsTab(tick = t, onRefresh = { refresh() })
+    else -> LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
-        item { Header() }
 
         item {
             StatusCard(
@@ -141,8 +153,6 @@ fun MainScreen() {
         }
 
         item { PermissionsCard(tick = t, onChanged = { refresh(); GeofenceManager.sync(ctx) }) }
-
-        item { PrayerCard(mosques) }
 
         item {
             Row(
@@ -209,6 +219,22 @@ fun MainScreen() {
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }
+    }
+    }
+    }
+    NavigationBar(containerColor = CardBg) {
+        val itemColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = Green,
+            indicatorColor = Green,
+        )
+        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
+            icon = { Icon(Icons.Filled.DateRange, null) }, label = { Text("المواقيت") }, colors = itemColors)
+        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
+            icon = { Icon(Icons.Filled.LocationOn, null) }, label = { Text("صمت المسجد") }, colors = itemColors)
+        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
+            icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("الإعدادات") }, colors = itemColors)
+    }
     }
 
     if (draft != null && !mapOpen) {
@@ -288,15 +314,15 @@ private fun Header() {
             .fillMaxWidth()
             .background(Green)
             .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
     ) {
-        Text("سكينة", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, fontFamily = Markazi)
-        Text("صمتٌ تلقائي إذا دخلت المسجد", color = Color(0xFFE9DFC4), fontSize = 22.sp, fontFamily = Markazi)
+        Text("سكينة", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold, fontFamily = Markazi)
+        Text("مواقيت الصلاة وصمت المسجد", color = Color(0xFFE9DFC4), fontSize = 22.sp, fontFamily = Markazi)
     }
 }
 
 @Composable
-private fun SCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun SCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -386,53 +412,6 @@ private fun PermRow(title: String, sub: String, ok: Boolean, enabledBtn: Boolean
         } else {
             Button(onClick = onGrant, enabled = enabledBtn, shape = RoundedCornerShape(12.dp)) { Text("منح") }
         }
-    }
-}
-
-@Composable
-private fun PrayerCard(mosques: List<Mosque>) {
-    val ctx = LocalContext.current
-    val point = mosques.firstOrNull()?.let { it.lat to it.lng }
-        ?: Store.lastLat(ctx)?.let { lat -> Store.lastLng(ctx)?.let { lat to it } }
-
-    SCard {
-        Text("أوقات الصلاة اليوم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        if (point == null) {
-            Text("أضف مسجدًا لعرض أوقات الصلاة حسب موقعه.", style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
-            return@SCard
-        }
-        val rows = remember(point) { runCatching { Prayer.today(point.first, point.second) }.getOrDefault(emptyList()) }
-        val now = Date()
-        val next = rows.filter { it.name != "الشروق" }.firstOrNull { it.time.after(now) }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            rows.forEach { r ->
-                val isNext = r == next
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 2.dp)
-                        .background(if (isNext) Green else Color.Transparent, RoundedCornerShape(12.dp))
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(r.name, fontFamily = Markazi, fontSize = 19.sp, color = if (isNext) Color.White else GreenDark, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        timeFmt.format(r.time),
-                        fontFamily = Markazi,
-                        fontSize = 17.sp,
-                        color = if (isNext) Color(0xFFE9DFC4) else Color.DarkGray,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-        Text(
-            "حسب تقويم أم القرى" + (mosques.firstOrNull()?.let { " — موقع ${it.name}" } ?: ""),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray,
-            modifier = Modifier.padding(top = 6.dp),
-        )
     }
 }
 

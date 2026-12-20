@@ -1,0 +1,546 @@
+package com.aszs111.sakina
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Date
+import java.util.TimeZone
+
+// ======================= تبويب المواقيت =======================
+@Composable
+fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+
+    if (!remember(t) { Prayer.hasCity(ctx) }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp)) {
+            item {
+                SCard {
+                    Text("اختر مدينتك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("تُحسب مواقيت الصلاة لأي مدينة في العالم.", style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
+                }
+            }
+            item { CityCard(tick = t, onChanged = onRefresh) }
+        }
+        return
+    }
+
+    val minute = now / 60_000
+    val today = remember(t, minute) { Prayer.forDay(ctx, 0) }
+    val next = remember(t, minute) { Prayer.next(ctx, Date(now)) }
+    val alertSet = remember(t) { Store.alertPrayers(ctx) }
+    val alertsOn = remember(t) { Store.alertsOn(ctx) }
+    val city = remember(t) { Store.cityName(ctx) ?: "" }
+    val hijri = remember(t, minute / 60) { Prayer.hijri(ctx) }
+    val greg = remember(t, minute / 60) { Prayer.gregorian(ctx) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
+        // ---------- بطاقة الصلاة القادمة ----------
+        item {
+            androidx.compose.material3.Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Green),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.LocationOn, null, tint = Color(0xFFE9DFC4))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            city,
+                            color = Color(0xFFE9DFC4),
+                            fontFamily = Markazi,
+                            fontSize = 20.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { goSettings() },
+                        )
+                    }
+                    Text("$hijri\n$greg", color = Color(0xFFB9CFC4), fontFamily = Markazi, fontSize = 18.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (next != null) {
+                        Text("الصلاة القادمة", color = Color(0xFFE9DFC4), fontFamily = Markazi, fontSize = 20.sp)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(next.name, color = Color.White, fontFamily = Markazi, fontSize = 46.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(12.dp))
+                            Text(Prayer.formatTime(ctx, next.time), color = Color.White, fontFamily = Markazi, fontSize = 26.sp,
+                                modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                        Text(
+                            "بعد " + Prayer.remaining(next.time.time - now),
+                            color = Color(0xFFE8C97A),
+                            fontFamily = Markazi,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---------- مواقيت اليوم ----------
+        item {
+            SCard {
+                Text("مواقيت اليوم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                today.forEachIndexed { i, r ->
+                    val isNext = next != null && r.key == next.key && r.time == next.time
+                    val passed = r.time.time < now && !isNext
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (isNext) Color(0xFFD6E8DF) else Color.Transparent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            r.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal,
+                            color = if (passed) Color.Gray else GreenDark,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            Prayer.formatTime(ctx, r.time),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (passed) Color.Gray else GreenDark,
+                        )
+                        val on = alertsOn && r.key in alertSet
+                        IconButton(onClick = {
+                            val set = Store.alertPrayers(ctx).toMutableSet()
+                            if (r.key in set) set.remove(r.key) else set.add(r.key)
+                            Store.setAlertPrayers(ctx, set)
+                            if (!Store.alertsOn(ctx)) Store.setAlertsOn(ctx, true)
+                            AlertScheduler.refreshAll(ctx)
+                            onRefresh()
+                        }) {
+                            Icon(
+                                Icons.Filled.Notifications,
+                                contentDescription = if (on) "إيقاف تنبيه ${r.name}" else "تشغيل تنبيه ${r.name}",
+                                tint = if (on) Gold else Color(0xFFCCCCCC),
+                            )
+                        }
+                    }
+                    if (i < today.lastIndex) HorizontalDivider(color = Color(0xFFEFE9DC))
+                }
+                Text(
+                    methodName(Store.method(ctx)) + if (Store.hanafi(ctx)) " — العصر حنفي" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+
+        item {
+            Text(
+                "اضغط الجرس بجانب الصلاة لتشغيل تنبيهها أو إيقافه. ولإضافة الودجت: اضغط مطولًا على الشاشة الرئيسية ← الودجت ← «سكينة».",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.Gray,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+// ======================= تبويب الإعدادات =======================
+@Composable
+fun SettingsTab(tick: Int, onRefresh: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
+        item { CityCard(tick = tick, onChanged = onRefresh) }
+        item { MethodCard(tick = tick, onChanged = onRefresh) }
+        item { AlertsCard(tick = tick, onChanged = onRefresh) }
+    }
+}
+
+@SuppressLint("MissingPermission")
+@Composable
+fun CityCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val t = tick
+    val city = remember(t) { Store.cityName(ctx) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<CityResult>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+
+    fun apply(r: CityResult, tzKnown: String?) {
+        busy = true
+        msg = "جارٍ ضبط المدينة…"
+        scope.launch {
+            val tz = tzKnown ?: withContext(Dispatchers.IO) { CityApi.timezone(r.lat, r.lng) }
+            Store.setCity(ctx, r.name, r.lat, r.lng, tz ?: TimeZone.getDefault().id)
+            Store.setMethod(ctx, methodForCountry(r.country))
+            AlertScheduler.refreshAll(ctx)
+            busy = false
+            results = emptyList()
+            query = ""
+            msg = if (tz == null) "تم. لم أتمكن من معرفة المنطقة الزمنية فاستخدمت منطقة الجوال." else null
+            onChanged()
+        }
+    }
+
+    val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onChanged() }
+
+    fun useGps() {
+        if (!Perms.fine(ctx)) {
+            locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+        busy = true
+        msg = "جارٍ تحديد موقعك…"
+        LocationServices.getFusedLocationProviderClient(ctx)
+            .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+            .addOnSuccessListener { loc ->
+                if (loc == null) {
+                    busy = false; msg = "تعذّر تحديد الموقع"
+                    return@addOnSuccessListener
+                }
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { CityApi.reverse(loc.latitude, loc.longitude) }
+                        ?: CityResult("موقعي الحالي", "", loc.latitude, loc.longitude, null)
+                    // الموقع الحالي: منطقة الجوال الزمنية هي الصحيحة
+                    apply(r, TimeZone.getDefault().id)
+                }
+            }
+            .addOnFailureListener { busy = false; msg = "تعذّر تحديد الموقع" }
+    }
+
+    SCard {
+        Text("المدينة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (city != null) {
+            Text(city, style = MaterialTheme.typography.titleMedium, color = Green, fontWeight = FontWeight.SemiBold)
+            Text("المنطقة الزمنية: ${Store.cityTz(ctx)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { useGps() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            Icon(Icons.Filled.LocationOn, null)
+            Spacer(Modifier.width(6.dp))
+            Text("استخدام موقعي الحالي")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("أو ابحث عن مدينة في أي مكان") },
+            placeholder = { Text("مكة، القاهرة، جاكرتا، London…") },
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = {
+                    focus.clearFocus()
+                    if (query.isNotBlank()) {
+                        busy = true; msg = "جارٍ البحث…"
+                        scope.launch {
+                            val r = runCatching { withContext(Dispatchers.IO) { CityApi.search(query.trim()) } }
+                            busy = false
+                            r.onSuccess { results = it; msg = if (it.isEmpty()) "لا نتائج" else null }
+                                .onFailure { msg = "تعذّر البحث — تأكد من الإنترنت" }
+                        }
+                    }
+                }) { Icon(Icons.Filled.Search, "بحث") }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                focus.clearFocus()
+                if (query.isNotBlank()) {
+                    busy = true; msg = "جارٍ البحث…"
+                    scope.launch {
+                        val r = runCatching { withContext(Dispatchers.IO) { CityApi.search(query.trim()) } }
+                        busy = false
+                        r.onSuccess { results = it; msg = if (it.isEmpty()) "لا نتائج" else null }
+                            .onFailure { msg = "تعذّر البحث — تأكد من الإنترنت" }
+                    }
+                }
+            }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (busy) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(msg ?: "", color = Color.Gray)
+            }
+        } else msg?.let { Text(it, color = Gold, modifier = Modifier.padding(top = 6.dp)) }
+
+        results.forEach { r ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { apply(r, null) }
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(r.detail, style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 2)
+            }
+            HorizontalDivider(color = Color(0xFFEFE9DC))
+        }
+    }
+}
+
+@Composable
+fun MethodCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val method = remember(t) { Store.method(ctx) }
+    val hanafi = remember(t) { Store.hanafi(ctx) }
+    var choose by remember { mutableStateOf(false) }
+
+    SCard {
+        Text("طريقة الحساب", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { choose = true }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(methodName(method), style = MaterialTheme.typography.titleMedium, color = Green, modifier = Modifier.weight(1f))
+            Text("تغيير", color = Gold, style = MaterialTheme.typography.titleMedium)
+        }
+        Text("تُختار تلقائيًا حسب دولة المدينة، ويمكنك تغييرها.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        Text("وقت العصر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !hanafi, onClick = { Store.setHanafi(ctx, false); AlertScheduler.refreshAll(ctx); onChanged() },
+                label = { Text("الجمهور (المثل)") })
+            FilterChip(selected = hanafi, onClick = { Store.setHanafi(ctx, true); AlertScheduler.refreshAll(ctx); onChanged() },
+                label = { Text("الحنفية (المثلين)") })
+        }
+    }
+
+    if (choose) {
+        AlertDialog(
+            onDismissRequest = { choose = false },
+            title = { Text("طريقة الحساب", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    METHODS.forEach { (key, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    Store.setMethod(ctx, key)
+                                    AlertScheduler.refreshAll(ctx)
+                                    choose = false
+                                    onChanged()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = key == method, onClick = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(label, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choose = false }) { Text("إغلاق") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AlertsCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val t = tick
+    val on = remember(t) { Store.alertsOn(ctx) }
+    val pre = remember(t) { Store.preMinutes(ctx) }
+    val atTime = remember(t) { Store.atTime(ctx) }
+    val inSilent = remember(t) { Store.beepInSilent(ctx) }
+    val prayers = remember(t) { Store.alertPrayers(ctx) }
+    val exactOk = remember(t) { AlertScheduler.canExact(ctx) }
+    val notifOk = remember(t) { Perms.notifications(ctx) }
+    var custom by remember { mutableStateOf("") }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
+
+    fun save(block: () -> Unit) {
+        block()
+        AlertScheduler.refreshAll(ctx)
+        onChanged()
+    }
+
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("تنبيهات الصلاة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = { v -> save { Store.setAlertsOn(ctx, v) } })
+        }
+
+        if (!notifOk && Build.VERSION.SDK_INT >= 33) {
+            WarnRow("الإشعارات متوقفة", "منح") { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        if (!exactOk && Build.VERSION.SDK_INT >= 31) {
+            WarnRow("التنبيه قد يتأخر دقائق — فعّل «المنبهات والتذكيرات»", "فتح") {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${ctx.packageName}"))
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text("بيب قبل الصلاة بـ (دقائق)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("اختر وقتًا أو أكثر، أو أضف وقتًا من عندك.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        val options = (listOf(5, 10, 15, 20, 30, 45, 60) + pre).distinct().sorted()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { m ->
+                val sel = m in pre
+                FilterChip(
+                    selected = sel,
+                    onClick = {
+                        save { Store.setPreMinutes(ctx, if (sel) pre - m else pre + m) }
+                    },
+                    label = { Text("$m") },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = custom,
+                onValueChange = { v -> custom = v.filter { it.isDigit() || it in '٠'..'٩' }.take(3) },
+                label = { Text("دقائق أخرى") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = {
+                val n = custom.map { ch -> if (ch in '٠'..'٩') ('0' + (ch - '٠')) else ch }.joinToString("").toIntOrNull()
+                if (n != null && n in 1..180) {
+                    save { Store.setPreMinutes(ctx, pre + n) }
+                    custom = ""
+                }
+            }) { Text("إضافة") }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        SwitchRow("بيب عند دخول الوقت بالضبط", "أربع بيبات عند الأذان", atTime) { v -> save { Store.setAtTime(ctx, v) } }
+        SwitchRow(
+            "البيب حتى والجوال صامت",
+            "إذا أُطفئ: لا صوت في الصامت أو الاهتزاز، ويبقى الإشعار. وفي المسجد لا صوت أبدًا.",
+            inSilent,
+        ) { v -> save { Store.setBeepInSilent(ctx, v) } }
+
+        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        Text("الصلوات المنبَّه لها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("fajr" to "الفجر", "sunrise" to "الشروق", "dhuhr" to "الظهر", "asr" to "العصر", "maghrib" to "المغرب", "isha" to "العشاء")
+                .forEach { (k, label) ->
+                    val sel = k in prayers
+                    FilterChip(selected = sel, onClick = {
+                        save { Store.setAlertPrayers(ctx, if (sel) prayers - k else prayers + k) }
+                    }, label = { Text(label) })
+                }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { Beeper.play(ctx, atTime = false, force = true) } }) {
+                Text("تجربة بيب قبل الصلاة")
+            }
+            OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { Beeper.play(ctx, atTime = true, force = true) } }) {
+                Text("تجربة بيب الوقت")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun WarnRow(text: String, button: String, onClick: () -> Unit) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Warning, null, tint = Gold)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onClick) { Text(button) }
+    }
+}

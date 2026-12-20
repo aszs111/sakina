@@ -82,4 +82,46 @@ object Store {
         if (sp(c).contains("lastLng")) sp(c).getFloat("lastLng", 0f).toDouble() else null
     fun setLast(c: Context, lat: Double, lng: Double) =
         sp(c).edit().putFloat("lastLat", lat.toFloat()).putFloat("lastLng", lng.toFloat()).apply()
+
+    // ---------- المدينة ومواقيت الصلاة ----------
+    fun cityName(c: Context): String? = sp(c).getString("cityName", null)
+    fun cityLat(c: Context): Double? = sp(c).getString("cityLat", null)?.toDoubleOrNull()
+    fun cityLng(c: Context): Double? = sp(c).getString("cityLng", null)?.toDoubleOrNull()
+    fun cityTz(c: Context): String? = sp(c).getString("cityTz", null)
+    fun setCity(c: Context, name: String, lat: Double, lng: Double, tz: String) =
+        sp(c).edit()
+            .putString("cityName", name)
+            .putString("cityLat", lat.toString())
+            .putString("cityLng", lng.toString())
+            .putString("cityTz", tz)
+            .commit()
+
+    fun method(c: Context): String = sp(c).getString("method", "UMM_AL_QURA")!!
+    fun setMethod(c: Context, v: String) = sp(c).edit().putString("method", v).commit()
+
+    fun hanafi(c: Context) = sp(c).getBoolean("hanafi", false)
+    fun setHanafi(c: Context, v: Boolean) = sp(c).edit().putBoolean("hanafi", v).commit()
+
+    // ---------- التنبيهات ----------
+    fun alertsOn(c: Context) = sp(c).getBoolean("alertsOn", true)
+    fun setAlertsOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("alertsOn", v).commit()
+
+    fun alertPrayers(c: Context): Set<String> =
+        sp(c).getStringSet("alertPrayers", setOf("fajr", "dhuhr", "asr", "maghrib", "isha"))!!.toSet()
+    fun setAlertPrayers(c: Context, v: Set<String>) = sp(c).edit().putStringSet("alertPrayers", HashSet(v)).commit()
+
+    /** الدقائق قبل الصلاة التي يُطلق فيها البيب */
+    fun preMinutes(c: Context): List<Int> =
+        sp(c).getStringSet("preMinutes", setOf("10"))!!.mapNotNull { it.toIntOrNull() }.filter { it in 1..180 }.sortedDescending()
+    fun setPreMinutes(c: Context, v: Collection<Int>) =
+        sp(c).edit().putStringSet("preMinutes", HashSet(v.map { it.toString() })).commit()
+
+    fun atTime(c: Context) = sp(c).getBoolean("atTime", true)
+    fun setAtTime(c: Context, v: Boolean) = sp(c).edit().putBoolean("atTime", v).commit()
+
+    fun beepInSilent(c: Context) = sp(c).getBoolean("beepInSilent", false)
+    fun setBeepInSilent(c: Context, v: Boolean) = sp(c).edit().putBoolean("beepInSilent", v).commit()
+
+    fun lastAlert(c: Context) = sp(c).getLong("lastAlert", 0L)
+    fun setLastAlert(c: Context, v: Long) = sp(c).edit().putLong("lastAlert", v).commit()
 }

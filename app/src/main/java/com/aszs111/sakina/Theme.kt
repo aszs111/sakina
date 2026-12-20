@@ -14,11 +14,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
-import com.batoulapps.adhan.CalculationMethod
-import com.batoulapps.adhan.Coordinates
-import com.batoulapps.adhan.PrayerTimes
-import com.batoulapps.adhan.data.DateComponents
-import java.util.Date
 
 val Green = Color(0xFF1B5E4B)
 val GreenDark = Color(0xFF123F33)
@@ -76,29 +71,5 @@ fun SakinaTheme(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             content()
         }
-    }
-}
-
-// ---------------- أوقات الصلاة (أم القرى) ----------------
-data class PrayerRow(val name: String, val time: Date)
-
-object Prayer {
-    /** في رمضان يكون العشاء بعد المغرب بساعتين حسب تقويم أم القرى */
-    private fun isRamadan(): Boolean = runCatching {
-        val cal = android.icu.util.IslamicCalendar()
-        cal.calculationType = android.icu.util.IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
-        cal.get(android.icu.util.Calendar.MONTH) == 8
-    }.getOrDefault(false)
-
-    fun today(lat: Double, lng: Double): List<PrayerRow> {
-        val pt = PrayerTimes(Coordinates(lat, lng), DateComponents.from(Date()), CalculationMethod.UMM_AL_QURA.parameters)
-        return listOf(
-            PrayerRow("الفجر", pt.fajr),
-            PrayerRow("الشروق", pt.sunrise),
-            PrayerRow("الظهر", pt.dhuhr),
-            PrayerRow("العصر", pt.asr),
-            PrayerRow("المغرب", pt.maghrib),
-            PrayerRow("العشاء", if (isRamadan()) Date(pt.maghrib.time + 120 * 60_000L) else pt.isha),
-        )
     }
 }

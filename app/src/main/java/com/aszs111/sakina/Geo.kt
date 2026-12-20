@@ -120,6 +120,7 @@ class GeofenceReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         GeofenceManager.sync(c)
+        AlertScheduler.refreshAll(c)
     }
 }
 

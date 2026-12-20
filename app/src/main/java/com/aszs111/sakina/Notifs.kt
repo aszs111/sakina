@@ -13,6 +13,8 @@ class SakinaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifs.createChannels(this)
+        PrayerNotifs.createChannel(this)
+        AlertScheduler.scheduleNext(this)
     }
 }
 
