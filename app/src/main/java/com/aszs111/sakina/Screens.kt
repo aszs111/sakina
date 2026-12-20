@@ -236,9 +236,29 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
 
 // ======================= تبويب الإعدادات =======================
 @Composable
-fun SettingsTab(tick: Int, onRefresh: () -> Unit) {
+fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit) {
+    val ctx = LocalContext.current
+    val count = remember(tick) { Store.mosques(ctx).size }
+    val on = remember(tick) { Store.isEnabled(ctx) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
         item { CityCard(tick = tick, onChanged = onRefresh) }
+        item {
+            SCard(Modifier.clickable { onOpenMosques() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.LocationOn, null, tint = Green)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("صمت المسجد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            (if (on) "يعمل" else "متوقف") + " — " + if (count == 0) "لا مساجد بعد" else "$count مسجد",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray,
+                        )
+                    }
+                    Text("‹", fontSize = 30.sp, color = Gold)
+                }
+            }
+        }
         item { MethodCard(tick = tick, onChanged = onRefresh) }
         item { AlertsCard(tick = tick, onChanged = onRefresh) }
     }

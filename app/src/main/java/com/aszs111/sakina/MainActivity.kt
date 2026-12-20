@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -128,11 +129,17 @@ fun MainScreen() {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    Header()
-    Box(Modifier.weight(1f)) {
+    // ٠ المواقيت (الرئيسية) — ٢ الإعدادات — ١ صمت المسجد (من داخل الإعدادات)
+    androidx.activity.compose.BackHandler(enabled = tab != 0 && !mapOpen) { tab = if (tab == 1) 2 else 0 }
+    Header(
+        title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; else -> "سكينة" },
+        onBack = if (tab == 0) null else ({ tab = if (tab == 1) 2 else 0 }),
+        onSettings = if (tab == 0) ({ tab = 2 }) else null,
+    )
+    Box(Modifier.weight(1f).navigationBarsPadding()) {
     when (tab) {
     0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 })
-    2 -> SettingsTab(tick = t, onRefresh = { refresh() })
+    2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 })
     else -> LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
@@ -222,19 +229,6 @@ fun MainScreen() {
     }
     }
     }
-    NavigationBar(containerColor = CardBg) {
-        val itemColors = NavigationBarItemDefaults.colors(
-            selectedIconColor = Color.White,
-            selectedTextColor = Green,
-            indicatorColor = Green,
-        )
-        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
-            icon = { Icon(Icons.Filled.DateRange, null) }, label = { Text("المواقيت") }, colors = itemColors)
-        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-            icon = { Icon(Icons.Filled.LocationOn, null) }, label = { Text("صمت المسجد") }, colors = itemColors)
-        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-            icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("الإعدادات") }, colors = itemColors)
-    }
     }
 
     if (draft != null && !mapOpen) {
@@ -308,16 +302,29 @@ data class Draft(
 }
 
 @Composable
-private fun Header() {
-    Column(
+private fun Header(title: String, onBack: (() -> Unit)?, onSettings: (() -> Unit)?) {
+    Row(
         Modifier
             .fillMaxWidth()
             .background(Green)
             .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("سكينة", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold, fontFamily = Markazi)
-        Text("مواقيت الصلاة وصمت المسجد", color = Color(0xFFE9DFC4), fontSize = 22.sp, fontFamily = Markazi)
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White)
+            }
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Markazi,
+            modifier = Modifier.weight(1f))
+        if (onSettings != null) {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Filled.Settings, "الإعدادات", tint = Color.White)
+            }
+        }
     }
 }
 
