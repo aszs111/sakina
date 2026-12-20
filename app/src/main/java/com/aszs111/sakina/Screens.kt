@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -74,7 +75,7 @@ import java.util.TimeZone
 
 // ======================= تبويب المواقيت =======================
 @Composable
-fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
+fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTrends: () -> Unit) {
     val ctx = LocalContext.current
     val t = tick
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -166,19 +167,33 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
             }
         }
 
-        // ---------- القبلة ----------
+        // ---------- القبلة وتغيّر المواقيت ----------
         item {
-            OutlinedButton(
-                onClick = { ctx.startActivity(Intent(ctx, QiblaActivity::class.java)) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
+            Row(
+                Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_qibla), null, tint = Green,
-                    modifier = Modifier.width(26.dp).height(26.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("اتجاه القبلة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = { ctx.startActivity(Intent(ctx, QiblaActivity::class.java)) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_qibla), null, tint = Green,
+                        modifier = Modifier.width(24.dp).height(24.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("القبلة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onOpenTrends,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.DateRange, null, tint = Green)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تغيّر المواقيت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
             }
         }
 

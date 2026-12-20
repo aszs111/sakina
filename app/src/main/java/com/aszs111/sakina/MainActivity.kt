@@ -132,13 +132,14 @@ fun MainScreen() {
     // ٠ المواقيت (الرئيسية) — ٢ الإعدادات — ١ صمت المسجد (من داخل الإعدادات)
     androidx.activity.compose.BackHandler(enabled = tab != 0 && !mapOpen) { tab = if (tab == 1) 2 else 0 }
     Header(
-        title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; else -> "سكينة" },
+        title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; 3 -> "تغيّر المواقيت"; else -> "سكينة" },
         onBack = if (tab == 0) null else ({ tab = if (tab == 1) 2 else 0 }),
         onSettings = if (tab == 0) ({ tab = 2 }) else null,
     )
     Box(Modifier.weight(1f).navigationBarsPadding()) {
     when (tab) {
-    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 })
+    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 })
+    3 -> TrendsScreen()
     2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 })
     else -> LazyColumn(
         modifier = Modifier.fillMaxSize(),
