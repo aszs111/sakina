@@ -107,7 +107,20 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit) {
     val hijri = remember(t, minute / 60) { Prayer.hijri(ctx) }
     val greg = remember(t, minute / 60) { Prayer.gregorian(ctx) }
 
+    val notifOk = remember(t) { Perms.notifications(ctx) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onRefresh() }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
+        if (!notifOk && alertsOn) {
+            item {
+                SCard {
+                    WarnRow("الإشعارات غير مسموحة، فلن تظهر تنبيهات الصلاة", "منح") {
+                        if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else runCatching { ctx.startActivity(Perms.appSettingsIntent(ctx)) }
+                    }
+                }
+            }
+        }
         // ---------- بطاقة الصلاة القادمة ----------
         item {
             androidx.compose.material3.Card(
@@ -483,6 +496,12 @@ fun AlertsCard(tick: Int, onChanged: () -> Unit) {
         if (!notifOk && Build.VERSION.SDK_INT >= 33) {
             WarnRow("الإشعارات متوقفة", "منح") { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
+        if (!Perms.battery(ctx)) {
+            WarnRow("توفير البطارية قد يمنع التنبيه — اسمح لسكينة بالعمل في الخلفية", "فتح") {
+                runCatching { ctx.startActivity(Perms.batteryIntent(ctx)) }
+                    .onFailure { runCatching { ctx.startActivity(Perms.appSettingsIntent(ctx)) } }
+            }
+        }
         if (!exactOk && Build.VERSION.SDK_INT >= 31) {
             WarnRow("التنبيه قد يتأخر دقائق — فعّل «المنبهات والتذكيرات»", "فتح") {
                 runCatching {
@@ -547,6 +566,33 @@ fun AlertsCard(tick: Int, onChanged: () -> Unit) {
                     }, label = { Text(label) })
                 }
         }
+
+        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        Text("حالة التنبيهات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val nextAt = remember(t) { Store.nextAlertAt(ctx) }
+        val lastAt = remember(t) { Store.lastFiredAt(ctx) }
+        Text(
+            if (!on) "التنبيهات متوقفة"
+            else if (nextAt == 0L) "لا تنبيه مجدول"
+            else "التنبيه القادم: ${Store.nextAlertText(ctx)} — ${Prayer.formatTime(ctx, Date(nextAt))}",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            if (lastAt == 0L) "آخر تنبيه: لم يصل أي تنبيه بعد"
+            else "آخر تنبيه: ${Store.lastFiredText(ctx)} — ${Prayer.formatTime(ctx, Date(lastAt))}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.Gray,
+        )
+        Button(
+            onClick = {
+                AlertScheduler.scheduleTest(ctx)
+                android.widget.Toast.makeText(ctx, "سيصلك تنبيه تجريبي بعد دقيقة — يمكنك إغلاق التطبيق وقفل الشاشة", android.widget.Toast.LENGTH_LONG).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) { Text("تجربة تنبيه كامل بعد دقيقة") }
 
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -46,32 +46,74 @@ object AlertScheduler {
         return out.sortedBy { it.time }
     }
 
-    private fun pendingIntent(c: Context) = PendingIntent.getBroadcast(
-        c, REQ, Intent(c, AlertReceiver::class.java).setAction("com.aszs111.sakina.PRAYER_ALERT"),
+    private const val REQ_ALERT = 301
+    private const val REQ_TEST = 302
+
+    private fun pendingIntent(c: Context, req: Int, test: Boolean = false) = PendingIntent.getBroadcast(
+        c, req,
+        Intent(c, AlertReceiver::class.java)
+            .setAction("com.aszs111.sakina.PRAYER_ALERT_$req")
+            .putExtra("test", test),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun showAppIntent(c: Context) = PendingIntent.getActivity(
+        c, 7, Intent(c, MainActivity::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
     fun canExact(c: Context): Boolean =
         Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    /** يجدول أقرب حدث قادم فقط؛ وعند وقوعه يجدول الذي بعده */
+    private fun setAt(c: Context, am: AlarmManager, time: Long, pi: PendingIntent, asAlarmClock: Boolean) {
+        runCatching {
+            when {
+                asAlarmClock && canExact(c) -> am.setAlarmClock(AlarmManager.AlarmClockInfo(time, showAppIntent(c)), pi)
+                canExact(c) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
+                else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
+            }
+        }.onFailure {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi) }
+        }
+    }
+
+    /**
+     * يجدول حدثين: أقرب تنبيه (بمنبّه حقيقي setAlarmClock لا يؤخره توفير البطارية)،
+     * وأقرب تحديث للودجت. وعند وقوع أيٍّ منهما يُجدول ما بعده.
+     */
     fun scheduleNext(c: Context) {
         val ctx = c.applicationContext
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = pendingIntent(ctx)
         val now = System.currentTimeMillis()
-        // بعد تغيير الإعدادات قد تكون آخر نقطة معالجة في المستقبل؛ نعيدها إلى الآن
         if (Store.lastAlert(ctx) > now) Store.setLastAlert(ctx, now)
         val from = maxOf(now, Store.lastAlert(ctx))
-        val ev = allEvents(ctx).firstOrNull { it.time > from }
-        if (ev == null) {
-            am.cancel(pi)
-            return
+        val events = allEvents(ctx).filter { it.time > from }
+
+        val alert = events.firstOrNull { it.type != EvType.REFRESH }
+        val alertPi = pendingIntent(ctx, REQ_ALERT)
+        if (alert != null) {
+            setAt(ctx, am, alert.time, alertPi, asAlarmClock = true)
+            Store.setNextAlert(ctx, alert.time, describe(alert))
+        } else {
+            am.cancel(alertPi)
+            Store.setNextAlert(ctx, 0L, "")
         }
-        runCatching {
-            if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ev.time, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ev.time, pi)
-        }
+
+        val refresh = events.firstOrNull { it.type == EvType.REFRESH }
+        val refreshPi = pendingIntent(ctx, REQ)
+        if (refresh != null) setAt(ctx, am, refresh.time, refreshPi, asAlarmClock = false) else am.cancel(refreshPi)
+    }
+
+    /** تجربة كاملة: تنبيه حقيقي بعد دقيقة بنفس طريق تنبيهات الصلاة */
+    fun scheduleTest(c: Context) {
+        val ctx = c.applicationContext
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        setAt(ctx, am, System.currentTimeMillis() + 60_000L, pendingIntent(ctx, REQ_TEST, test = true), asAlarmClock = true)
+    }
+
+    fun describe(e: AlertEvent): String {
+        val what = if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"
+        return if (e.type == EvType.AT) "دخول وقت $what" else "قبل $what بـ${PrayerNotifs.minutesText(e.minutes)}"
     }
 
     /** بعد تغيير الإعدادات أو المدينة */
@@ -86,6 +128,15 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         val pending = goAsync()
         val now = System.currentTimeMillis()
+        if (intent.getBooleanExtra("test", false)) {
+            val reason = Beeper.blockReason(c)
+            PrayerNotifs.showTest(c, reason)
+            Store.setLastFired(c, now, "تجربة" + (reason?.let { " — بلا صوت: $it" } ?: " — بصوت"))
+            Thread {
+                try { Beeper.play(c, atTime = true) } finally { pending.finish() }
+            }.start()
+            return
+        }
         val last = Store.lastAlert(c)
         val due = AlertScheduler.allEvents(c).filter {
             it.time > last && it.time <= now + 3_000 && it.time >= now - 10 * 60_000
@@ -102,7 +153,9 @@ class AlertReceiver : BroadcastReceiver() {
             pending.finish()
             return
         }
-        PrayerNotifs.show(c, alert)
+        val reason = Beeper.blockReason(c)
+        PrayerNotifs.show(c, alert, reason)
+        Store.setLastFired(c, now, AlertScheduler.describe(alert) + (reason?.let { " — بلا صوت: $it" } ?: " — بصوت"))
         Thread {
             try {
                 Beeper.play(c, alert.type == EvType.AT)
@@ -115,13 +168,18 @@ class AlertReceiver : BroadcastReceiver() {
 
 object Beeper {
     /** يقرر هل يُسمع الصوت: لا صوت في المسجد، ولا في الصامت إلا إذا طلب المستخدم */
-    fun allowed(c: Context): Boolean {
-        if (Store.silencedByApp(c)) return false
-        if (Store.beepInSilent(c)) return true
+    fun allowed(c: Context): Boolean = blockReason(c) == null
+
+    /** لماذا لن يُسمع البيب الآن (أو null إن كان سيُسمع) */
+    fun blockReason(c: Context): String? {
+        if (Store.silencedByApp(c)) return "أنت داخل المسجد"
         val audio = c.getSystemService(AudioManager::class.java)
-        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
+        if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) return "صوت المنبّه في الجوال على الصفر"
+        if (Store.beepInSilent(c)) return null
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return "الجوال على الصامت أو الاهتزاز"
         val nm = c.getSystemService(NotificationManager::class.java)
-        return nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+        if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return "وضع «عدم الإزعاج» مفعّل"
+        return null
     }
 
     /** قبل الصلاة: بيبان قصيران — عند دخول الوقت: أربع بيبات أطول */
@@ -156,13 +214,26 @@ object PrayerNotifs {
         )
     }
 
-    fun show(c: Context, e: AlertEvent) {
+    fun showTest(c: Context, reason: String?) {
+        if (!Perms.notifications(c)) return
+        val n = NotificationCompat.Builder(c, CH)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setColor(0xFF1B5E4B.toInt())
+            .setContentTitle("تجربة تنبيه سكينة ✓")
+            .setContentText(if (reason == null) "وصل التنبيه في وقته، ويجب أن تسمع البيب." else "وصل التنبيه، لكن بلا صوت لأن $reason.")
+            .setAutoCancel(true)
+            .build()
+        runCatching { c.getSystemService(NotificationManager::class.java).notify(ID + 1, n) }
+    }
+
+    fun show(c: Context, e: AlertEvent, reason: String? = null) {
         if (!Perms.notifications(c)) return
         val title = when (e.type) {
             EvType.AT -> if (e.row.key == "sunrise") "أشرقت الشمس" else "حان وقت صلاة ${e.row.name}"
             else -> "بقي ${minutesText(e.minutes)} على ${if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"}"
         }
-        val text = "${e.row.name}: ${Prayer.formatTime(c, e.row.time)}" + (Store.cityName(c)?.let { " — $it" } ?: "")
+        val text = "${e.row.name}: ${Prayer.formatTime(c, e.row.time)}" + (Store.cityName(c)?.let { " — $it" } ?: "") +
+            (reason?.let { "\n(بلا صوت لأن $it)" } ?: "")
         val open = PendingIntent.getActivity(
             c, 3, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

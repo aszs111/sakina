@@ -124,4 +124,14 @@ object Store {
 
     fun lastAlert(c: Context) = sp(c).getLong("lastAlert", 0L)
     fun setLastAlert(c: Context, v: Long) = sp(c).edit().putLong("lastAlert", v).commit()
+
+    fun nextAlertAt(c: Context) = sp(c).getLong("nextAlertAt", 0L)
+    fun nextAlertText(c: Context) = sp(c).getString("nextAlertText", "") ?: ""
+    fun setNextAlert(c: Context, t: Long, text: String) =
+        sp(c).edit().putLong("nextAlertAt", t).putString("nextAlertText", text).apply()
+
+    fun lastFiredAt(c: Context) = sp(c).getLong("lastFiredAt", 0L)
+    fun lastFiredText(c: Context) = sp(c).getString("lastFiredText", "") ?: ""
+    fun setLastFired(c: Context, t: Long, text: String) =
+        sp(c).edit().putLong("lastFiredAt", t).putString("lastFiredText", text).apply()
 }
