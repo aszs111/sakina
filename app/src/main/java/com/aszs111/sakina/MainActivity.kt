@@ -105,9 +105,9 @@ fun MainScreen() {
     val delay = remember(t) { Store.delaySec(ctx) }
     val precise = remember(t) { Store.precise(ctx) }
 
-    var editing by remember { mutableStateOf<Mosque?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var pickingFromMap by remember { mutableStateOf(false) }
+    // مسودة المسجد في نافذة الإضافة/التعديل، والخريطة شاشة كاملة فوق التطبيق
+    var draft by remember { mutableStateOf<Draft?>(null) }
+    var mapOpen by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Mosque?>(null) }
 
     fun saveList(list: List<Mosque>) {
@@ -116,10 +116,12 @@ fun MainScreen() {
         refresh()
     }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         item { Header() }
@@ -150,13 +152,13 @@ fun MainScreen() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("مساجدي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { pickingFromMap = true }, shape = RoundedCornerShape(14.dp)) {
+                OutlinedButton(onClick = { draft = Draft.new(); mapOpen = true }, shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Filled.LocationOn, null)
                     Spacer(Modifier.width(4.dp))
                     Text("من الخريطة")
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { draft = Draft.new() }, shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Filled.Add, null)
                     Spacer(Modifier.width(4.dp))
                     Text("إضافة")
@@ -180,7 +182,7 @@ fun MainScreen() {
             MosqueItem(
                 m = m,
                 isInside = m.id in inside,
-                onClick = { editing = m },
+                onClick = { draft = Draft.of(m) },
                 onToggle = { v -> saveList(mosques.map { if (it.id == m.id) it.copy(enabled = v) else it }) },
                 onDelete = { deleting = m },
             )
@@ -209,28 +211,15 @@ fun MainScreen() {
         }
     }
 
-    if (pickingFromMap) {
-        MapPicker(
-            start = null,
-            radius = 80,
-            onDismiss = { pickingFromMap = false },
-            onPick = { name, lat, lng ->
-                pickingFromMap = false
-                // نفتح نافذة الإضافة معبأة بما اختير من الخريطة
-                editing = Mosque(UUID.randomUUID().toString(), name ?: "", lat, lng, 80)
-            },
-        )
-    }
-
-    if (adding || editing != null) {
+    if (draft != null && !mapOpen) {
         MosqueDialog(
-            initial = editing,
-            isNew = editing == null || mosques.none { it.id == editing?.id },
-            onDismiss = { adding = false; editing = null },
+            initial = draft!!,
+            onOpenMap = { current -> draft = current; mapOpen = true },
+            onDismiss = { draft = null },
             onSave = { m ->
                 val list = if (mosques.any { it.id == m.id }) mosques.map { if (it.id == m.id) m else it } else mosques + m
                 saveList(list)
-                adding = false; editing = null
+                draft = null
             },
         )
     }
@@ -248,6 +237,47 @@ fun MainScreen() {
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("إلغاء") } },
         )
+    }
+
+    if (mapOpen) {
+        val d = draft
+        MapPicker(
+            start = if (d?.lat != null && d.lng != null) d.lat to d.lng else null,
+            radius = d?.radius ?: 80,
+            onDismiss = {
+                mapOpen = false
+                // إن فُتحت الخريطة من «من الخريطة» ولم يُختر شيء فلا نفتح النافذة
+                if (d != null && d.lat == null && d.name.isBlank()) draft = null
+            },
+            onPick = { picked, a, b ->
+                mapOpen = false
+                val cur = d ?: Draft.new()
+                draft = cur.copy(
+                    lat = a,
+                    lng = b,
+                    name = if (picked != null && (cur.name.isBlank() || cur.name == "مسجد")) picked else cur.name,
+                    note = "تم اختيار الموقع من الخريطة",
+                )
+            },
+        )
+    }
+    }
+}
+
+/** بيانات نافذة المسجد قبل الحفظ */
+data class Draft(
+    val id: String,
+    val name: String,
+    val lat: Double?,
+    val lng: Double?,
+    val radius: Int,
+    val enabled: Boolean,
+    val isNew: Boolean,
+    val note: String? = null,
+) {
+    companion object {
+        fun new() = Draft(UUID.randomUUID().toString(), "", null, null, 80, true, true)
+        fun of(m: Mosque) = Draft(m.id, m.name, m.lat, m.lng, m.radius, m.enabled, false)
     }
 }
 
@@ -463,32 +493,15 @@ private fun SettingsCard(delay: Int, precise: Boolean, onDelay: (Int) -> Unit, o
 // ---------------- نافذة إضافة/تعديل مسجد ----------------
 @SuppressLint("MissingPermission")
 @Composable
-private fun MosqueDialog(initial: Mosque?, isNew: Boolean, onDismiss: () -> Unit, onSave: (Mosque) -> Unit) {
+private fun MosqueDialog(initial: Draft, onOpenMap: (Draft) -> Unit, onDismiss: () -> Unit, onSave: (Mosque) -> Unit) {
     val ctx = LocalContext.current
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var lat by remember { mutableStateOf(initial?.lat) }
-    var lng by remember { mutableStateOf(initial?.lng) }
-    var radius by remember { mutableStateOf((initial?.radius ?: 80).toFloat()) }
+    var name by remember(initial) { mutableStateOf(initial.name) }
+    var lat by remember(initial) { mutableStateOf(initial.lat) }
+    var lng by remember(initial) { mutableStateOf(initial.lng) }
+    var radius by remember(initial) { mutableStateOf(initial.radius.toFloat()) }
     var pasted by remember { mutableStateOf("") }
     var locating by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf<String?>(null) }
-    var showMap by remember { mutableStateOf(false) }
-
-    if (showMap) {
-        val start = if (lat != null && lng != null) lat!! to lng!! else null
-        MapPicker(
-            start = start,
-            radius = radius.toInt(),
-            onDismiss = { showMap = false },
-            onPick = { picked, a, b ->
-                showMap = false
-                lat = a; lng = b
-                if (picked != null && (name.isBlank() || name == "مسجد")) name = picked
-                info = "تم اختيار الموقع من الخريطة"
-            },
-        )
-    }
-
+    var info by remember(initial) { mutableStateOf(initial.note) }
     fun useCurrent() {
         if (!Perms.fine(ctx)) {
             toast(ctx, "امنح إذن الموقع أولًا")
@@ -513,7 +526,7 @@ private fun MosqueDialog(initial: Mosque?, isNew: Boolean, onDismiss: () -> Unit
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "إضافة مسجد" else "تعديل المسجد", fontWeight = FontWeight.Bold) },
+        title = { Text(if (initial.isNew) "إضافة مسجد" else "تعديل المسجد", fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -536,7 +549,9 @@ private fun MosqueDialog(initial: Mosque?, isNew: Boolean, onDismiss: () -> Unit
                 }
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(
-                    onClick = { showMap = true },
+                    onClick = {
+                        onOpenMap(initial.copy(name = name, lat = lat, lng = lng, radius = radius.toInt(), note = null))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 ) {
@@ -579,12 +594,12 @@ private fun MosqueDialog(initial: Mosque?, isNew: Boolean, onDismiss: () -> Unit
                 onClick = {
                     onSave(
                         Mosque(
-                            id = initial?.id ?: UUID.randomUUID().toString(),
+                            id = initial.id,
                             name = name.trim(),
                             lat = lat!!,
                             lng = lng!!,
                             radius = radius.toInt(),
-                            enabled = initial?.enabled ?: true,
+                            enabled = initial.enabled,
                         )
                     )
                 },

@@ -50,8 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -106,7 +105,42 @@ private fun httpGet(url: String): String {
     c.setRequestProperty("User-Agent", UA)
     c.connectTimeout = 15_000
     c.readTimeout = 30_000
+    if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
     return c.inputStream.bufferedReader().use { it.readText() }
+}
+
+private fun httpPostForm(url: String, form: String): String {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.requestMethod = "POST"
+    c.doOutput = true
+    c.setRequestProperty("User-Agent", UA)
+    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+    c.connectTimeout = 15_000
+    c.readTimeout = 30_000
+    c.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
+    if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
+    return c.inputStream.bufferedReader().use { it.readText() }
+}
+
+/** عدة خوادم Overpass؛ إذا تعطّل أحدها جربنا التالي */
+private val OVERPASS_SERVERS = listOf(
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
+
+private fun overpass(q: String): String {
+    var last: Exception? = null
+    for (server in OVERPASS_SERVERS) {
+        try {
+            val body = httpPostForm(server, "data=" + URLEncoder.encode(q, "UTF-8"))
+            if (body.trimStart().startsWith("{")) return body
+        } catch (e: Exception) {
+            last = e
+        }
+    }
+    throw last ?: java.io.IOException("overpass")
 }
 
 /** المساجد في المستطيل الظاهر من خريطة OpenStreetMap عبر Overpass */
@@ -117,7 +151,7 @@ private fun fetchMosques(s: Double, w: Double, n: Double, e: Double): List<Found
         "way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"]($bbox);" +
         "relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"]($bbox);" +
         ");out center 300;"
-    val body = httpGet("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8"))
+    val body = overpass(q)
     val arr = JSONObject(body).optJSONArray("elements") ?: return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.getJSONObject(i)
@@ -196,10 +230,9 @@ fun MapPicker(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    BackHandler(onBack = onDismiss)
+
+    run {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize()) {
                 AndroidView(factory = { holder.map }, modifier = Modifier.fillMaxSize())
@@ -246,7 +279,7 @@ fun MapPicker(
                         FilterChip(selected = satellite, onClick = { satellite = true; holder.setSatellite(true) },
                             label = { Text("قمر صناعي") }, colors = chipColors)
                         FilterChip(selected = false, onClick = { holder.loadMosques(force = true) },
-                            label = { Text("مساجد هذه المنطقة") }, colors = chipColors)
+                            label = { Text("المساجد هنا", maxLines = 1) }, colors = chipColors)
                     }
                     status?.let {
                         Text(
