@@ -107,6 +107,7 @@ fun MainScreen() {
 
     var editing by remember { mutableStateOf<Mosque?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var pickingFromMap by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Mosque?>(null) }
 
     fun saveList(list: List<Mosque>) {
@@ -149,10 +150,16 @@ fun MainScreen() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("مساجدي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { pickingFromMap = true }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Filled.LocationOn, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("من الخريطة")
+                }
+                Spacer(Modifier.width(8.dp))
                 Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Filled.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("إضافة مسجد")
+                    Spacer(Modifier.width(4.dp))
+                    Text("إضافة")
                 }
             }
         }
@@ -161,7 +168,7 @@ fun MainScreen() {
             item {
                 SCard {
                     Text(
-                        "لم تُضف أي مسجد بعد.\nادخل مسجدك، واضغط «إضافة مسجد» ثم «موقعي الحالي»، واختر نصف قطر النطاق. " +
+                        "لم تُضف أي مسجد بعد.\nاضغط «من الخريطة» واختر مسجدك من الخريطة، أو ادخل المسجد واضغط «إضافة» ثم «موقعي الحالي». " +
                             "إذا دخلت هذا النطاق صار الجوال صامتًا تمامًا، وإذا خرجت منه رجع لوضعه الطبيعي.",
                         style = MaterialTheme.typography.bodyLarge,
                     )
@@ -202,9 +209,23 @@ fun MainScreen() {
         }
     }
 
+    if (pickingFromMap) {
+        MapPicker(
+            start = null,
+            radius = 80,
+            onDismiss = { pickingFromMap = false },
+            onPick = { name, lat, lng ->
+                pickingFromMap = false
+                // نفتح نافذة الإضافة معبأة بما اختير من الخريطة
+                editing = Mosque(UUID.randomUUID().toString(), name ?: "", lat, lng, 80)
+            },
+        )
+    }
+
     if (adding || editing != null) {
         MosqueDialog(
             initial = editing,
+            isNew = editing == null || mosques.none { it.id == editing?.id },
             onDismiss = { adding = false; editing = null },
             onSave = { m ->
                 val list = if (mosques.any { it.id == m.id }) mosques.map { if (it.id == m.id) m else it } else mosques + m
@@ -442,7 +463,7 @@ private fun SettingsCard(delay: Int, precise: Boolean, onDelay: (Int) -> Unit, o
 // ---------------- نافذة إضافة/تعديل مسجد ----------------
 @SuppressLint("MissingPermission")
 @Composable
-private fun MosqueDialog(initial: Mosque?, onDismiss: () -> Unit, onSave: (Mosque) -> Unit) {
+private fun MosqueDialog(initial: Mosque?, isNew: Boolean, onDismiss: () -> Unit, onSave: (Mosque) -> Unit) {
     val ctx = LocalContext.current
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var lat by remember { mutableStateOf(initial?.lat) }
@@ -451,6 +472,22 @@ private fun MosqueDialog(initial: Mosque?, onDismiss: () -> Unit, onSave: (Mosqu
     var pasted by remember { mutableStateOf("") }
     var locating by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
+    var showMap by remember { mutableStateOf(false) }
+
+    if (showMap) {
+        val start = if (lat != null && lng != null) lat!! to lng!! else null
+        MapPicker(
+            start = start,
+            radius = radius.toInt(),
+            onDismiss = { showMap = false },
+            onPick = { picked, a, b ->
+                showMap = false
+                lat = a; lng = b
+                if (picked != null && (name.isBlank() || name == "مسجد")) name = picked
+                info = "تم اختيار الموقع من الخريطة"
+            },
+        )
+    }
 
     fun useCurrent() {
         if (!Perms.fine(ctx)) {
@@ -476,7 +513,7 @@ private fun MosqueDialog(initial: Mosque?, onDismiss: () -> Unit, onSave: (Mosqu
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "إضافة مسجد" else "تعديل المسجد", fontWeight = FontWeight.Bold) },
+        title = { Text(if (isNew) "إضافة مسجد" else "تعديل المسجد", fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -496,6 +533,14 @@ private fun MosqueDialog(initial: Mosque?, onDismiss: () -> Unit, onSave: (Mosqu
                     Icon(Icons.Filled.LocationOn, null)
                     Spacer(Modifier.width(6.dp))
                     Text("موقعي الحالي (وأنا في المسجد)")
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { showMap = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("اختيار من الخريطة")
                 }
                 info?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Gold, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(8.dp))
