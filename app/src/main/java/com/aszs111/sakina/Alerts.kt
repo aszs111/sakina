@@ -204,6 +204,8 @@ class PrayerWidget : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(c)
             val ids = mgr.getAppWidgetIds(ComponentName(c, PrayerWidget::class.java))
             if (ids.isNotEmpty()) update(c, mgr, ids)
+            val small = mgr.getAppWidgetIds(ComponentName(c, PrayerWidgetSmall::class.java))
+            if (small.isNotEmpty()) PrayerWidgetSmall.update(c, mgr, small)
         }
 
         fun update(c: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -239,6 +241,41 @@ class PrayerWidget : AppWidgetProvider() {
                         rv.setTextColor(TIME_IDS[i], color)
                     }
                 }
+            }
+            mgr.updateAppWidget(ids, rv)
+        }
+    }
+}
+
+/** ودجت مربع ٢×٢: الصلاة القادمة ووقتها والعد التنازلي */
+class PrayerWidgetSmall : AppWidgetProvider() {
+    override fun onUpdate(c: Context, mgr: AppWidgetManager, ids: IntArray) {
+        update(c, mgr, ids)
+        AlertScheduler.scheduleNext(c)
+    }
+
+    companion object {
+        fun update(c: Context, mgr: AppWidgetManager, ids: IntArray) {
+            val rv = RemoteViews(c.packageName, R.layout.widget_small)
+            val open = PendingIntent.getActivity(
+                c, 5, Intent(c, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setOnClickPendingIntent(R.id.s_root, open)
+            val next = Prayer.next(c)
+            if (next == null) {
+                rv.setTextViewText(R.id.s_name, "اختر مدينتك")
+                rv.setTextViewText(R.id.s_time, "")
+                rv.setTextViewText(R.id.s_city, "افتح التطبيق")
+                rv.setViewVisibility(R.id.s_count_row, View.GONE)
+            } else {
+                rv.setTextViewText(R.id.s_name, next.name)
+                rv.setTextViewText(R.id.s_time, Prayer.formatTime(c, next.time))
+                rv.setTextViewText(R.id.s_city, Store.cityName(c) ?: "")
+                rv.setViewVisibility(R.id.s_count_row, View.VISIBLE)
+                val base = SystemClock.elapsedRealtime() + (next.time.time - System.currentTimeMillis())
+                rv.setChronometer(R.id.s_chrono, base, null, true)
+                rv.setChronometerCountDown(R.id.s_chrono, true)
             }
             mgr.updateAppWidget(ids, rv)
         }
