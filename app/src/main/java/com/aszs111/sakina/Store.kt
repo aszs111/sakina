@@ -161,4 +161,11 @@ object Store {
     fun setWirdPrayer(c: Context, v: String) = sp(c).edit().putString("wirdPrayer", v).commit()
     fun wirdOffset(c: Context) = sp(c).getInt("wirdOffset", 15)
     fun setWirdOffset(c: Context, v: Int) = sp(c).edit().putInt("wirdOffset", v).commit()
+
+    // ---------- أذكار ما بعد الصلاة (سبحة) ----------
+    fun adhkarOn(c: Context) = sp(c).getBoolean("adhkarOn", false)
+    fun setAdhkarOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("adhkarOn", v).commit()
+    /** الدقائق بعد الأذان (الإقامة + الصلاة) */
+    fun adhkarOffset(c: Context) = sp(c).getInt("adhkarOffset", 25)
+    fun setAdhkarOffset(c: Context, v: Int) = sp(c).edit().putInt("adhkarOffset", v).commit()
 }

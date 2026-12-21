@@ -214,6 +214,18 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
             }
         }
 
+        // ---------- سبحة ----------
+        item {
+            SCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("سُبحة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { Subha.open(ctx, salah = true) }, shape = RoundedCornerShape(12.dp)) { Text("أذكار الصلاة") }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(onClick = { Subha.open(ctx) }, shape = RoundedCornerShape(12.dp)) { Text("السبحة") }
+                }
+            }
+        }
+
         // ---------- مواقيت اليوم ----------
         item {
             SCard {
@@ -306,6 +318,7 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
         }
         item { MethodCard(tick = tick, onChanged = onRefresh) }
         item { WirdCard(tick = tick, onChanged = onRefresh) }
+        item { AdhkarCard(tick = tick, onChanged = onRefresh) }
         item { AlertsCard(tick = tick, onChanged = onRefresh) }
     }
 }
@@ -751,6 +764,40 @@ fun WirdCard(tick: Int, onChanged: () -> Unit) {
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { WirdReminder.notify(ctx) }) { Text("تجربة التنبيه") }
                 OutlinedButton(onClick = { WirdReminder.open(ctx) }) { Text("فتح مثاني") }
+            }
+        }
+    }
+}
+
+// ======================= أذكار ما بعد الصلاة (سبحة) =======================
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdhkarCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val on = remember(t) { Store.adhkarOn(ctx) }
+    val off = remember(t) { Store.adhkarOffset(ctx) }
+    fun save(block: () -> Unit) { block(); AlertScheduler.refreshAll(ctx); onChanged() }
+
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("تذكير أذكار ما بعد الصلاة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("بعد كل صلاة يصلك إشعار يفتح «سبحة» على سبحان الله ٣٣ ثم الحمد لله ٣٣ ثم الله أكبر ٣٣.",
+                    style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            }
+            Switch(checked = on, onCheckedChange = { v -> save { Store.setAdhkarOn(ctx, v) } })
+        }
+        if (on) {
+            Text("بعد الأذان بـ (دقائق) — وقت الإقامة والصلاة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 20, 25, 30, 35, 40).forEach { m ->
+                    FilterChip(selected = off == m, onClick = { save { Store.setAdhkarOffset(ctx, m) } }, label = { Text("$m") })
+                }
+            }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { Prayer.forDay(ctx, 0).firstOrNull { it.key == "dhuhr" }?.let { Subha.notifyAdhkar(ctx, it) } }) { Text("تجربة التنبيه") }
+                OutlinedButton(onClick = { Subha.open(ctx, salah = true) }) { Text("فتح سبحة") }
             }
         }
     }

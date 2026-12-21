@@ -20,7 +20,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 /** نوع الحدث: تنبيه قبل الصلاة، تنبيه عند دخول الوقت، تحديث الودجت فقط */
-enum class EvType { PRE, AT, REFRESH }
+enum class EvType { PRE, AT, REFRESH, ADHKAR }
 
 data class AlertEvent(val time: Long, val type: EvType, val row: PrayerRow, val minutes: Int = 0)
 
@@ -35,9 +35,12 @@ object AlertScheduler {
         val pre = Store.preMinutes(c)
         val atTime = Store.atTime(c)
         val out = mutableListOf<AlertEvent>()
+        val adhkar = Store.adhkarOn(c)
+        val adhkarOff = Store.adhkarOffset(c) * 60_000L
         rows.forEach { r ->
             val t = r.time.time
             if (r.key != "sunrise") out += AlertEvent(t, EvType.REFRESH, r)
+            if (adhkar && r.key != "sunrise") out += AlertEvent(t + adhkarOff, EvType.ADHKAR, r)
             if (on && r.key in prayers) {
                 pre.forEach { m -> out += AlertEvent(t - m * 60_000L, EvType.PRE, r, m) }
                 if (atTime) out += AlertEvent(t, EvType.AT, r)
@@ -123,6 +126,7 @@ object AlertScheduler {
 
     fun describe(e: AlertEvent): String {
         val what = if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"
+        if (e.type == EvType.ADHKAR) return "أذكار ما بعد $what"
         return if (e.type == EvType.AT) "دخول وقت $what" else "قبل $what بـ${PrayerNotifs.minutesText(e.minutes)}"
     }
 
@@ -155,6 +159,7 @@ class AlertReceiver : BroadcastReceiver() {
         if (due.isNotEmpty()) Store.setLastAlert(c, due.maxOf { it.time })
 
         // إن اجتمع أكثر من تنبيه في اللحظة نفسها فالأولوية لتنبيه دخول الوقت
+        due.lastOrNull { it.type == EvType.ADHKAR }?.let { Subha.notifyAdhkar(c, it.row) }
         val alert = due.filter { it.type == EvType.AT }.lastOrNull() ?: due.filter { it.type == EvType.PRE }.minByOrNull { it.minutes }
 
         PrayerWidget.updateAll(c)
