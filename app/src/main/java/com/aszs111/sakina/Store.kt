@@ -171,4 +171,34 @@ object Store {
 
     fun tipsSeen(c: Context) = sp(c).getBoolean("tipsSeen", false)
     fun setTipsSeen(c: Context) = sp(c).edit().putBoolean("tipsSeen", true).apply()
+
+    // ---------- الحساب المخصص والتعديلات ----------
+    /** لا تُغيَّر الطريقة تلقائيًا (بتغيّر الدولة) إذا اختار المستخدم «مخصص» */
+    fun setMethodAuto(c: Context, v: String) { if (method(c) != "CUSTOM") setMethod(c, v) }
+
+    fun fajrAngle(c: Context) = sp(c).getFloat("fajrAngle", 18.5f)
+    fun setFajrAngle(c: Context, v: Float) = sp(c).edit().putFloat("fajrAngle", v).commit()
+    /** "min" بالدقائق بعد المغرب، أو "angle" بالزاوية */
+    fun ishaMode(c: Context): String = sp(c).getString("ishaMode", "min")!!
+    fun setIshaMode(c: Context, v: String) = sp(c).edit().putString("ishaMode", v).commit()
+    fun ishaMin(c: Context) = sp(c).getInt("ishaMin", 90)
+    fun setIshaMin(c: Context, v: Int) = sp(c).edit().putInt("ishaMin", v).commit()
+    fun ishaAngle(c: Context) = sp(c).getFloat("ishaAngle", 17f)
+    fun setIshaAngle(c: Context, v: Float) = sp(c).edit().putFloat("ishaAngle", v).commit()
+    fun ramadan120(c: Context) = sp(c).getBoolean("ramadan120", true)
+    fun setRamadan120(c: Context, v: Boolean) = sp(c).edit().putBoolean("ramadan120", v).commit()
+
+    /** تعديل يدوي بالدقائق لكل وقت */
+    fun adj(c: Context, key: String) = sp(c).getInt("adj_$key", 0)
+    fun setAdj(c: Context, key: String, v: Int) = sp(c).edit().putInt("adj_$key", v).commit()
+
+    /** "middle" منتصف الليل، "seventh" سُبع الليل، "twilight" بزاوية الشفق */
+    fun highLat(c: Context): String = sp(c).getString("highLat", "middle")!!
+    fun setHighLat(c: Context, v: String) = sp(c).edit().putString("highLat", v).commit()
+
+    fun showExtras(c: Context) = sp(c).getBoolean("showExtras", false)
+    fun setShowExtras(c: Context, v: Boolean) = sp(c).edit().putBoolean("showExtras", v).commit()
+    /** الضحى: 0 = بارتفاع الشمس ٤٫٥°، وإلا عدد الدقائق بعد الشروق */
+    fun duhaMin(c: Context) = sp(c).getInt("duhaMin", 0)
+    fun setDuhaMin(c: Context, v: Int) = sp(c).edit().putInt("duhaMin", v).commit()
 }

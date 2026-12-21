@@ -3,6 +3,9 @@ package com.aszs111.sakina
 import android.content.Context
 import android.icu.util.ULocale
 import com.batoulapps.adhan.CalculationMethod
+import com.batoulapps.adhan.CalculationParameters
+import com.batoulapps.adhan.HighLatitudeRule
+import com.batoulapps.adhan.PrayerAdjustments
 import com.batoulapps.adhan.Coordinates
 import com.batoulapps.adhan.Madhab
 import com.batoulapps.adhan.PrayerTimes
@@ -32,6 +35,7 @@ val METHODS = listOf(
     "KUWAIT" to "الكويت",
     "NORTH_AMERICA" to "أمريكا الشمالية (ISNA)",
     "MOON_SIGHTING_COMMITTEE" to "لجنة رؤية الهلال",
+    "CUSTOM" to "مخصص: أختار زاوية الفجر والعشاء بنفسي",
 )
 
 fun methodName(key: String) = METHODS.firstOrNull { it.first == key }?.second ?: key
@@ -60,23 +64,45 @@ object Prayer {
     fun forDay(c: Context, dayOffset: Int): List<PrayerRow> {
         val lat = Store.cityLat(c) ?: return emptyList()
         val lng = Store.cityLng(c) ?: return emptyList()
-        return forPoint(lat, lng, tz(c), Store.method(c), Store.hanafi(c), dayOffset)
+        return forPoint(lat, lng, tz(c), Store.method(c), Store.hanafi(c), dayOffset, c)
     }
 
-    /** مواقيت أي نقطة في العالم بمنطقة زمنية وطريقة حساب محددتين */
-    fun forPoint(lat: Double, lng: Double, zone: TimeZone, methodKey: String, hanafi: Boolean, dayOffset: Int = 0): List<PrayerRow> {
+    /** معاملات الحساب: الطريقة الجاهزة أو «مخصص»، مع المذهب والتعديلات وقاعدة خطوط العرض المرتفعة */
+    fun params(methodKey: String, hanafi: Boolean, c: Context?): CalculationParameters {
+        val p = if (methodKey == "CUSTOM" && c != null) {
+            val fa = Store.fajrAngle(c).toDouble()
+            if (Store.ishaMode(c) == "angle") CalculationParameters(fa, Store.ishaAngle(c).toDouble())
+            else CalculationParameters(fa, Store.ishaMin(c))
+        } else {
+            runCatching { CalculationMethod.valueOf(methodKey) }.getOrDefault(CalculationMethod.MUSLIM_WORLD_LEAGUE).parameters
+        }
+        p.madhab = if (hanafi) Madhab.HANAFI else Madhab.SHAFI
+        if (c != null) {
+            p.highLatitudeRule = when (Store.highLat(c)) {
+                "seventh" -> HighLatitudeRule.SEVENTH_OF_THE_NIGHT
+                "twilight" -> HighLatitudeRule.TWILIGHT_ANGLE
+                else -> HighLatitudeRule.MIDDLE_OF_THE_NIGHT
+            }
+            p.adjustments = PrayerAdjustments(
+                Store.adj(c, "fajr"), Store.adj(c, "sunrise"), Store.adj(c, "dhuhr"),
+                Store.adj(c, "asr"), Store.adj(c, "maghrib"), Store.adj(c, "isha"),
+            )
+        }
+        return p
+    }
+
+    /** مواقيت أي نقطة في العالم بمنطقة زمنية وطريقة حساب محددتين؛ c لإعدادات المستخدم (المخصص والتعديلات) */
+    fun forPoint(lat: Double, lng: Double, zone: TimeZone, methodKey: String, hanafi: Boolean, dayOffset: Int = 0, c: Context? = null): List<PrayerRow> {
         val cal = Calendar.getInstance(zone)
         cal.add(Calendar.DAY_OF_YEAR, dayOffset)
         val dc = DateComponents(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-        val method = runCatching { CalculationMethod.valueOf(methodKey) }.getOrDefault(CalculationMethod.MUSLIM_WORLD_LEAGUE)
-        val params = method.parameters
-        params.madhab = if (hanafi) Madhab.HANAFI else Madhab.SHAFI
-        val pt = PrayerTimes(Coordinates(lat, lng), dc, params)
+        val pt = PrayerTimes(Coordinates(lat, lng), dc, params(methodKey, hanafi, c))
 
         val friday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
-        // أم القرى: العشاء في رمضان بعد المغرب بساعتين
-        val isha = if (method == CalculationMethod.UMM_AL_QURA && isRamadan(cal.time, zone))
-            Date(pt.maghrib.time + 120 * 60_000L) else pt.isha
+        // العشاء في رمضان بعد المغرب بساعتين: أم القرى دائمًا، والمخصص بالدقائق إن اختاره المستخدم
+        val ramadanRule = methodKey == "UMM_AL_QURA" ||
+            (methodKey == "CUSTOM" && c != null && Store.ishaMode(c) == "min" && Store.ramadan120(c))
+        val isha = if (ramadanRule && isRamadan(cal.time, zone)) Date(pt.isha.time + 30 * 60_000L) else pt.isha
         return listOf(
             PrayerRow("fajr", "الفجر", pt.fajr),
             PrayerRow("sunrise", "الشروق", pt.sunrise),
@@ -85,6 +111,72 @@ object Prayer {
             PrayerRow("maghrib", "المغرب", pt.maghrib),
             PrayerRow("isha", "العشاء", isha),
         )
+    }
+
+    /** فجر اليوم بزاوية معينة (لبطاقة المقارنة) */
+    fun fajrAt(c: Context, angle: Double): Date? {
+        val lat = Store.cityLat(c) ?: return null
+        val lng = Store.cityLng(c) ?: return null
+        val cal = Calendar.getInstance(tz(c))
+        val dc = DateComponents(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+        return PrayerTimes(Coordinates(lat, lng), dc, CalculationParameters(angle, 90)).fajr
+    }
+
+    /** عشاء اليوم بزاوية أو بدقائق (لبطاقة المقارنة) */
+    fun ishaAt(c: Context, angle: Double?, minutes: Int?): Date? {
+        val lat = Store.cityLat(c) ?: return null
+        val lng = Store.cityLng(c) ?: return null
+        val cal = Calendar.getInstance(tz(c))
+        val dc = DateComponents(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+        val p = if (angle != null) CalculationParameters(18.0, angle) else CalculationParameters(18.0, minutes ?: 90)
+        return PrayerTimes(Coordinates(lat, lng), dc, p).isha
+    }
+
+    /** أوقات إضافية: الضحى، وثلث الليل الأول، ومنتصف الليل، والثلث الأخير */
+    fun extras(c: Context, dayOffset: Int = 0): List<PrayerRow> {
+        val lat = Store.cityLat(c) ?: return emptyList()
+        val lng = Store.cityLng(c) ?: return emptyList()
+        val today = forDay(c, dayOffset)
+        val tomorrow = forDay(c, dayOffset + 1)
+        if (today.size < 6 || tomorrow.isEmpty()) return emptyList()
+        val sunrise = today[1].time.time
+        val dhuhr = today[2].time.time
+        val dm = Store.duhaMin(c)
+        val duha = if (dm > 0) sunrise + dm * 60_000L else timeOfAltitude(sunrise, dhuhr, lat, lng, 4.5)
+        val maghrib = today[4].time.time
+        val night = tomorrow[0].time.time - maghrib
+        return listOf(
+            PrayerRow("duha", "الضحى", Date(duha)),
+            PrayerRow("third1", "ثلث الليل الأول", Date(maghrib + night / 3)),
+            PrayerRow("midnight", "منتصف الليل", Date(maghrib + night / 2)),
+            PrayerRow("third2", "الثلث الأخير", Date(maghrib + night * 2 / 3)),
+        )
+    }
+
+    /** ارتفاع الشمس بالدرجات في لحظة ما (معادلات تقريبية كافية لدقة الدقيقة) */
+    private fun sunAltitude(t: Long, lat: Double, lng: Double): Double {
+        val n = t / 86_400_000.0 + 2440587.5 - 2451545.0
+        val l = Math.toRadians(((280.460 + 0.9856474 * n) % 360 + 360) % 360)
+        val g = Math.toRadians(((357.528 + 0.9856003 * n) % 360 + 360) % 360)
+        val lambda = l + Math.toRadians(1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g))
+        val eps = Math.toRadians(23.439 - 0.0000004 * n)
+        val decl = Math.asin(Math.sin(eps) * Math.sin(lambda))
+        val ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda))
+        val gmst = ((18.697374558 + 24.06570982441908 * n) % 24 + 24) % 24
+        val ha = Math.toRadians(gmst * 15 + lng) - ra
+        val la = Math.toRadians(lat)
+        return Math.toDegrees(Math.asin(Math.sin(la) * Math.sin(decl) + Math.cos(la) * Math.cos(decl) * Math.cos(ha)))
+    }
+
+    /** أول لحظة بعد الشروق يبلغ فيها ارتفاع الشمس الزاوية المطلوبة (بالتنصيف) */
+    private fun timeOfAltitude(from: Long, to: Long, lat: Double, lng: Double, alt: Double): Long {
+        var lo = from; var hi = to
+        if (sunAltitude(hi, lat, lng) < alt) return from + 15 * 60_000L
+        repeat(30) {
+            val mid = (lo + hi) / 2
+            if (sunAltitude(mid, lat, lng) < alt) lo = mid else hi = mid
+        }
+        return hi
     }
 
     /** منطقة زمنية تقريبية من خط الطول (عند تعذّر معرفة الصحيحة) */

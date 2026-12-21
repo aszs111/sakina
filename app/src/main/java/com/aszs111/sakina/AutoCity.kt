@@ -85,7 +85,7 @@ object AutoCity {
         Store.setCity(c, name, lat, lng, TimeZone.getDefault().id)
         val cc = place?.country
         if (cc != null && cc.isNotBlank() && cc != Store.cityCountry(c)) {
-            Store.setMethod(c, methodForCountry(cc))
+            Store.setMethodAuto(c, methodForCountry(cc))
             Store.setCityCountry(c, cc)
         }
         AlertScheduler.refreshAll(c)

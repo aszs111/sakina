@@ -274,7 +274,7 @@ fun CityMapPicker(onDismiss: () -> Unit, onDone: () -> Unit) {
                                         val z = zoneId ?: withContext(Dispatchers.IO) { CityApi.timezone(lat, lng) }
                                             ?: Prayer.approxZone(lng).id
                                         Store.setCity(ctx, p?.name ?: "موقع على الخريطة", lat, lng, z)
-                                        Store.setMethod(ctx, methodForCountry(p?.country))
+                                        Store.setMethodAuto(ctx, methodForCountry(p?.country))
                                         Store.setCityCountry(ctx, p?.country)
                                         if (Store.autoCity(ctx)) {
                                             Store.setAutoCity(ctx, false)

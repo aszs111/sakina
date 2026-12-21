@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -62,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -271,8 +273,19 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
                     }
                     if (i < today.lastIndex) HorizontalDivider(color = Color(0xFFEFE9DC))
                 }
+                val extras = remember(t, minute / 60) { if (Store.showExtras(ctx)) Prayer.extras(ctx) else emptyList() }
+                if (extras.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Color(0xFFDDD5C3))
+                    extras.forEach { r ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)) {
+                            Text(r.name, style = MaterialTheme.typography.titleMedium, color = Color(0xFF6B7A72), modifier = Modifier.weight(1f))
+                            Text(Prayer.formatTime(ctx, r.time), style = MaterialTheme.typography.titleMedium, color = Color(0xFF6B7A72))
+                            Spacer(Modifier.width(48.dp))
+                        }
+                    }
+                }
                 Text(
-                    methodName(Store.method(ctx)) + if (Store.hanafi(ctx)) " — العصر حنفي" else "",
+                    methodShort(ctx) + if (Store.hanafi(ctx)) " — العصر حنفي" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
                     modifier = Modifier.padding(top = 6.dp),
@@ -317,6 +330,10 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
             }
         }
         item { MethodCard(tick = tick, onChanged = onRefresh) }
+        item { FajrCompareCard(tick = tick) }
+        item { AdjustCard(tick = tick, onChanged = onRefresh) }
+        item { ExtrasCard(tick = tick, onChanged = onRefresh) }
+        item { HighLatCard(tick = tick, onChanged = onRefresh) }
         item { WirdCard(tick = tick, onChanged = onRefresh) }
         item { AdhkarCard(tick = tick, onChanged = onRefresh) }
         item {
@@ -357,7 +374,7 @@ fun CityCard(tick: Int, onChanged: () -> Unit, onCityMap: () -> Unit) {
         scope.launch {
             val tz = tzKnown ?: withContext(Dispatchers.IO) { CityApi.timezone(r.lat, r.lng) }
             Store.setCity(ctx, r.name, r.lat, r.lng, tz ?: TimeZone.getDefault().id)
-            Store.setMethod(ctx, methodForCountry(r.country))
+            Store.setMethodAuto(ctx, methodForCountry(r.country))
             Store.setCityCountry(ctx, r.country)
             if (manual && Store.autoCity(ctx)) {
                 // اختيار مدينة بعينها يوقف التحديث التلقائي حتى لا يُستبدل بالموقع
@@ -523,7 +540,8 @@ fun MethodCard(tick: Int, onChanged: () -> Unit) {
             Text(methodName(method), style = MaterialTheme.typography.titleMedium, color = Green, modifier = Modifier.weight(1f))
             Text("تغيير", color = Gold, style = MaterialTheme.typography.titleMedium)
         }
-        Text("تُختار تلقائيًا حسب دولة المدينة، ويمكنك تغييرها.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text("تُختار تلقائيًا حسب دولة المدينة، ويمكنك تغييرها. ولا يغيّر التطبيق «مخصص» وحده إذا انتقلت.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        if (method == "CUSTOM") CustomMethodBox(tick = t, onChanged = onChanged)
         HorizontalDivider(Modifier.padding(vertical = 10.dp))
         Text("وقت العصر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -811,6 +829,197 @@ fun AdhkarCard(tick: Int, onChanged: () -> Unit) {
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { Prayer.forDay(ctx, 0).firstOrNull { it.key == "dhuhr" }?.let { Subha.notifyAdhkar(ctx, it) } }) { Text("تجربة التنبيه") }
                 OutlinedButton(onClick = { Subha.open(ctx, salah = true) }) { Text("فتح سبحة") }
+            }
+        }
+    }
+}
+
+// ======================= الحساب المخصص والتعديلات =======================
+private fun f1(v: Float): String = if (v % 1f == 0f) String.format(java.util.Locale("ar"), "%d", v.toInt()) else String.format(java.util.Locale("ar"), "%.1f", v)
+private fun nAr(v: Int): String = String.format(java.util.Locale("ar"), "%d", v)
+
+fun methodShort(c: android.content.Context): String =
+    if (Store.method(c) == "CUSTOM") {
+        "مخصص: الفجر ${f1(Store.fajrAngle(c))}° — العشاء " +
+            if (Store.ishaMode(c) == "angle") "${f1(Store.ishaAngle(c))}°" else "${nAr(Store.ishaMin(c))} دقيقة بعد المغرب"
+    } else methodName(Store.method(c))
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomMethodBox(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val fa = remember(t) { Store.fajrAngle(ctx) }
+    val mode = remember(t) { Store.ishaMode(ctx) }
+    val im = remember(t) { Store.ishaMin(ctx) }
+    val ia = remember(t) { Store.ishaAngle(ctx) }
+    val r120 = remember(t) { Store.ramadan120(ctx) }
+    var faSlide by remember(t) { mutableStateOf(fa) }
+    fun save(block: () -> Unit) { block(); AlertScheduler.refreshAll(ctx); onChanged() }
+
+    Column(
+        Modifier
+            .padding(top = 10.dp)
+            .background(Color(0xFFF3EFE4), RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        Text("الفجر: زاوية الشفق ${f1(faSlide)}°", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("كلما صغرت الزاوية تأخر الفجر. أم القرى ١٨٫٥°.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(14f, 15f, 16f, 17f, 18f, 18.5f, 19.5f).forEach { v ->
+                FilterChip(selected = fa == v, onClick = { faSlide = v; save { Store.setFajrAngle(ctx, v) } }, label = { Text("${f1(v)}°") })
+            }
+        }
+        androidx.compose.material3.Slider(
+            value = faSlide,
+            onValueChange = { faSlide = (Math.round(it * 2) / 2f) },
+            onValueChangeFinished = { save { Store.setFajrAngle(ctx, faSlide) } },
+            valueRange = 10f..20f,
+            steps = 19,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Text("العشاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = mode == "min", onClick = { save { Store.setIshaMode(ctx, "min") } }, label = { Text("دقائق بعد المغرب") })
+            FilterChip(selected = mode == "angle", onClick = { save { Store.setIshaMode(ctx, "angle") } }, label = { Text("زاوية الشفق") })
+        }
+        if (mode == "min") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(60, 75, 80, 90, 100, 120).forEach { v ->
+                    FilterChip(selected = im == v, onClick = { save { Store.setIshaMin(ctx, v) } }, label = { Text(nAr(v)) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("في رمضان: نصف ساعة زيادة (كأم القرى ١٢٠ دقيقة)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(checked = r120, onCheckedChange = { v -> save { Store.setRamadan120(ctx, v) } })
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(14f, 15f, 16f, 17f, 18f).forEach { v ->
+                    FilterChip(selected = ia == v, onClick = { save { Store.setIshaAngle(ctx, v) } }, label = { Text("${f1(v)}°") })
+                }
+            }
+        }
+    }
+}
+
+/** مقارنة فجر اليوم (وعشائه) بالزوايا المختلفة */
+@Composable
+fun FajrCompareCard(tick: Int) {
+    val ctx = LocalContext.current
+    if (!remember(tick) { Prayer.hasCity(ctx) }) return
+    val current = remember(tick) { Prayer.forDay(ctx, 0) }
+    SCard {
+        Text("مقارنة الفجر والعشاء اليوم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("الفرق بالدقائق عن الوقت المعتمد عندك الآن.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        val fajrNow = current.getOrNull(0)?.time?.time ?: 0L
+        val ishaNow = current.getOrNull(5)?.time?.time ?: 0L
+        @Composable
+        fun row(label: String, d: java.util.Date?, base: Long) {
+            if (d == null) return
+            val diff = ((d.time - base) / 60_000.0).let { Math.round(it).toInt() }
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(Prayer.formatTime(ctx, d), style = MaterialTheme.typography.titleMedium, color = GreenDark)
+                Text(
+                    when { diff == 0 -> "المعتمد"; diff > 0 -> "+${nAr(diff)} د"; else -> "−${nAr(-diff)} د" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (diff == 0) Gold else Color.Gray,
+                    modifier = Modifier.width(70.dp).padding(start = 8.dp),
+                )
+            }
+        }
+        Text("الفجر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Green, modifier = Modifier.padding(top = 6.dp))
+        listOf(19.5, 18.5, 18.0, 17.0, 16.0, 15.0, 14.0).forEach { a ->
+            row("زاوية ${f1(a.toFloat())}°", remember(tick, a) { Prayer.fajrAt(ctx, a) }, fajrNow)
+        }
+        Text("العشاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Green, modifier = Modifier.padding(top = 6.dp))
+        listOf(90 to null, 120 to null).forEach { (m, _) ->
+            row("${nAr(m)} دقيقة بعد المغرب", remember(tick, m) { Prayer.ishaAt(ctx, null, m) }, ishaNow)
+        }
+        listOf(18.0, 17.0, 15.0, 14.0).forEach { a ->
+            row("زاوية ${f1(a.toFloat())}°", remember(tick, a) { Prayer.ishaAt(ctx, a, null) }, ishaNow)
+        }
+    }
+}
+
+/** تعديل يدوي لكل وقت بالدقائق */
+@Composable
+fun AdjustCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    fun save(block: () -> Unit) { block(); AlertScheduler.refreshAll(ctx); onChanged() }
+    SCard {
+        Text("تعديل يدوي بالدقائق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("لتطابق المواقيت تقويم مسجدك: زِد أو أنقص دقائق لأي وقت.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        listOf("fajr" to "الفجر", "sunrise" to "الشروق", "dhuhr" to "الظهر", "asr" to "العصر", "maghrib" to "المغرب", "isha" to "العشاء").forEach { (k, l) ->
+            val v = remember(t, k) { Store.adj(ctx, k) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(l, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { save { Store.setAdj(ctx, k, (v - 1).coerceAtLeast(-60)) } }, shape = CircleShape,
+                    modifier = Modifier.size(40.dp), contentPadding = PaddingValues(0.dp)) { Text("−", fontSize = 22.sp) }
+                Text(
+                    if (v == 0) "٠" else (if (v > 0) "+" else "−") + nAr(Math.abs(v)),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (v == 0) Color.Gray else Gold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.width(52.dp),
+                )
+                OutlinedButton(onClick = { save { Store.setAdj(ctx, k, (v + 1).coerceAtMost(60)) } }, shape = CircleShape,
+                    modifier = Modifier.size(40.dp), contentPadding = PaddingValues(0.dp)) { Text("+", fontSize = 22.sp) }
+            }
+        }
+        TextButton(onClick = {
+            save { listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha").forEach { Store.setAdj(ctx, it, 0) } }
+        }) { Text("تصفير التعديلات") }
+    }
+}
+
+/** الأوقات الإضافية: الضحى وأثلاث الليل */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExtrasCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val on = remember(t) { Store.showExtras(ctx) }
+    val dm = remember(t) { Store.duhaMin(ctx) }
+    fun save(block: () -> Unit) { block(); onChanged() }
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("أوقات إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("الضحى، وثلث الليل الأول، ومنتصف الليل، والثلث الأخير. والليل من المغرب إلى الفجر، فيتغير بزاوية الفجر.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+            Switch(checked = on, onCheckedChange = { v -> save { Store.setShowExtras(ctx, v) } })
+        }
+        if (on) {
+            Text("بداية الضحى", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = dm == 0, onClick = { save { Store.setDuhaMin(ctx, 0) } }, label = { Text("ارتفاع الشمس ٤٫٥°") })
+                listOf(15, 20).forEach { m ->
+                    FilterChip(selected = dm == m, onClick = { save { Store.setDuhaMin(ctx, m) } }, label = { Text("بعد الشروق بـ${nAr(m)} د") })
+                }
+            }
+        }
+    }
+}
+
+/** البلاد ذات خط العرض المرتفع */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HighLatCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val cur = remember(tick) { Store.highLat(ctx) }
+    fun save(v: String) { Store.setHighLat(ctx, v); AlertScheduler.refreshAll(ctx); onChanged() }
+    SCard {
+        Text("البلاد ذات خط العرض المرتفع", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("حين لا يغيب الشفق صيفًا (شمال أوروبا مثلًا) يُقدَّر الفجر والعشاء بإحدى هذه القواعد. لا أثر لها في بلادنا.",
+            style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("middle" to "منتصف الليل", "seventh" to "سُبع الليل", "twilight" to "بزاوية الشفق").forEach { (k, l) ->
+                FilterChip(selected = cur == k, onClick = { save(k) }, label = { Text(l) })
             }
         }
     }
