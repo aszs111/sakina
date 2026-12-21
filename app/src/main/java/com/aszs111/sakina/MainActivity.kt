@@ -131,6 +131,7 @@ fun MainScreen() {
     var draft by remember { mutableStateOf<Draft?>(null) }
     var mapOpen by remember { mutableStateOf(false) }
     var cityMapOpen by remember { mutableStateOf(false) }
+    var showTips by remember { mutableStateOf(!Store.tipsSeen(ctx)) }
     var deleting by remember { mutableStateOf<Mosque?>(null) }
 
     fun saveList(list: List<Mosque>) {
@@ -152,7 +153,7 @@ fun MainScreen() {
     when (tab) {
     0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 }, onCityMap = { cityMapOpen = true })
     3 -> TrendsScreen()
-    2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 }, onCityMap = { cityMapOpen = true })
+    2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 }, onCityMap = { cityMapOpen = true }, onShowTips = { showTips = true })
     else -> LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
@@ -302,6 +303,15 @@ fun MainScreen() {
                     note = "تم اختيار الموقع من الخريطة",
                 )
             },
+        )
+    }
+
+    if (showTips && !mapOpen && !cityMapOpen) {
+        TipsDialog(
+            onClose = { showTips = false; Store.setTipsSeen(ctx) },
+            onMosques = { tab = 1 },
+            onSettings = { tab = 2 },
+            onTrends = { tab = 3 },
         )
     }
 

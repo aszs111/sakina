@@ -293,7 +293,7 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
 
 // ======================= تبويب الإعدادات =======================
 @Composable
-fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onCityMap: () -> Unit) {
+fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onCityMap: () -> Unit, onShowTips: () -> Unit) {
     val ctx = LocalContext.current
     val count = remember(tick) { Store.mosques(ctx).size }
     val on = remember(tick) { Store.isEnabled(ctx) }
@@ -319,6 +319,19 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
         item { MethodCard(tick = tick, onChanged = onRefresh) }
         item { WirdCard(tick = tick, onChanged = onRefresh) }
         item { AdhkarCard(tick = tick, onChanged = onRefresh) }
+        item {
+            SCard(Modifier.clickable { onShowTips() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("💡", fontSize = 26.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("عرض التلميحات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("شرح سريع لصمت المسجد والودجت والتنبيهات، مع أزرار لتجربتها",
+                            style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                    }
+                }
+            }
+        }
         item { AlertsCard(tick = tick, onChanged = onRefresh) }
     }
 }

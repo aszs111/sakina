@@ -168,4 +168,7 @@ object Store {
     /** الدقائق بعد الأذان (الإقامة + الصلاة) */
     fun adhkarOffset(c: Context) = sp(c).getInt("adhkarOffset", 25)
     fun setAdhkarOffset(c: Context, v: Int) = sp(c).edit().putInt("adhkarOffset", v).commit()
+
+    fun tipsSeen(c: Context) = sp(c).getBoolean("tipsSeen", false)
+    fun setTipsSeen(c: Context) = sp(c).edit().putBoolean("tipsSeen", true).apply()
 }
