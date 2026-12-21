@@ -103,6 +103,7 @@ fun MainScreen() {
     val autoScope = androidx.compose.runtime.rememberCoroutineScope()
     fun refresh() { tick++ }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        TimeSilence.check(ctx)
         refresh()
         GeofenceManager.sync(ctx)
         AlertScheduler.scheduleNext(ctx)
@@ -241,6 +242,8 @@ fun MainScreen() {
                 },
             )
         }
+
+        item { TimedSilenceCard(tick = t, onChanged = { refresh() }) }
 
         item {
             Text(
@@ -509,6 +512,69 @@ private fun SettingsCard(delay: Int, precise: Boolean, onDelay: (Int) -> Unit, o
                 )
             }
             Switch(checked = precise, onCheckedChange = onPrecise)
+        }
+    }
+}
+
+/** الصمت عند دخول وقت الصلاة: مدة لكل صلاة */
+@Composable
+private fun TimedSilenceCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val on = remember(tick) { Store.tsOn(ctx) }
+    val active = remember(tick) { Store.tsActive(ctx) }
+    fun ar(n: Int) = String.format(java.util.Locale("ar"), "%d", n)
+    SCard(Modifier.padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("الصمت عند دخول الوقت", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "يصمت الجوال تمامًا عند الأذان، أينما كنت، مدةً تحددها لكل صلاة، ثم يرجع الصوت وحده. يعمل ولو لم تكن في مسجد.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.Gray,
+                )
+            }
+            Switch(checked = on, onCheckedChange = { v ->
+                Store.setTsOn(ctx, v)
+                if (!v) TimeSilence.end(ctx, notify = false)
+                AlertScheduler.refreshAll(ctx)
+                onChanged()
+            })
+        }
+        if (on) {
+            Spacer(Modifier.height(6.dp))
+            Text("مدة الصمت لكل صلاة (صفر = بلا صمت):", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            TimeSilence.PRAYERS.forEach { (key, name) ->
+                val m = remember(tick) { Store.tsMin(ctx, key) }
+                fun set(v: Int) {
+                    Store.setTsMin(ctx, key, v.coerceIn(0, 120))
+                    AlertScheduler.refreshAll(ctx)
+                    onChanged()
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { set(m - 5) }, enabled = m > 0, shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("−") }
+                    Text(
+                        if (m == 0) "بلا صمت" else "${ar(m)} دقيقة",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (m == 0) Color.Gray else Green,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.width(96.dp),
+                    )
+                    OutlinedButton(onClick = { set(m + 5) }, enabled = m < 120, shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("+") }
+                }
+            }
+            Text(
+                "يُسمع بيب دخول الوقت أولًا إن كان مفعّلًا، ثم يصمت الجوال. وإن كنت داخل مسجد عند انتهاء المدة بقي صامتًا حتى تخرج.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.Gray,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (active) {
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { TimeSilence.end(ctx, notify = false); onChanged() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("الجوال صامت الآن — إرجاع الصوت")
+            }
         }
     }
 }

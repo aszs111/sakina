@@ -201,4 +201,15 @@ object Store {
     /** الضحى: 0 = بارتفاع الشمس ٤٫٥°، وإلا عدد الدقائق بعد الشروق */
     fun duhaMin(c: Context) = sp(c).getInt("duhaMin", 0)
     fun setDuhaMin(c: Context, v: Int) = sp(c).edit().putInt("duhaMin", v).commit()
+
+    // ---------- الصمت عند دخول الوقت ----------
+    fun tsOn(c: Context) = sp(c).getBoolean("tsOn", false)
+    fun setTsOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("tsOn", v).commit()
+    /** مدة الصمت بالدقائق لكل صلاة (٠ = لا صمت لهذه الصلاة) */
+    fun tsMin(c: Context, key: String) = sp(c).getInt("tsMin_$key", 15)
+    fun setTsMin(c: Context, key: String, v: Int) = sp(c).edit().putInt("tsMin_$key", v).commit()
+    fun tsActive(c: Context) = sp(c).getBoolean("tsActive", false)
+    fun tsUntil(c: Context) = sp(c).getLong("tsUntil", 0L)
+    fun setTsActive(c: Context, v: Boolean, until: Long, name: String) =
+        sp(c).edit().putBoolean("tsActive", v).putLong("tsUntil", until).putString("tsName", name).commit()
 }

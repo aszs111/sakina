@@ -20,7 +20,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 /** نوع الحدث: تنبيه قبل الصلاة، تنبيه عند دخول الوقت، تحديث الودجت فقط */
-enum class EvType { PRE, AT, REFRESH, ADHKAR }
+enum class EvType { PRE, AT, REFRESH, ADHKAR, SIL_ON, SIL_OFF }
 
 data class AlertEvent(val time: Long, val type: EvType, val row: PrayerRow, val minutes: Int = 0)
 
@@ -37,7 +37,15 @@ object AlertScheduler {
         val out = mutableListOf<AlertEvent>()
         val adhkar = Store.adhkarOn(c)
         val adhkarOff = Store.adhkarOffset(c) * 60_000L
+        val ts = Store.tsOn(c)
         rows.forEach { r ->
+            if (ts && r.key != "sunrise") {
+                val m = Store.tsMin(c, r.key)
+                if (m > 0) {
+                    out += AlertEvent(r.time.time, EvType.SIL_ON, r, m)
+                    out += AlertEvent(r.time.time + m * 60_000L, EvType.SIL_OFF, r, m)
+                }
+            }
             val t = r.time.time
             if (r.key != "sunrise") out += AlertEvent(t, EvType.REFRESH, r)
             if (adhkar && r.key != "sunrise") out += AlertEvent(t + adhkarOff, EvType.ADHKAR, r)
@@ -127,6 +135,8 @@ object AlertScheduler {
     fun describe(e: AlertEvent): String {
         val what = if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"
         if (e.type == EvType.ADHKAR) return "أذكار ما بعد $what"
+        if (e.type == EvType.SIL_ON) return "صمت $what ${PrayerNotifs.minutesText(e.minutes)}"
+        if (e.type == EvType.SIL_OFF) return "رجوع الصوت بعد $what"
         return if (e.type == EvType.AT) "دخول وقت $what" else "قبل $what بـ${PrayerNotifs.minutesText(e.minutes)}"
     }
 
@@ -160,12 +170,17 @@ class AlertReceiver : BroadcastReceiver() {
 
         // إن اجتمع أكثر من تنبيه في اللحظة نفسها فالأولوية لتنبيه دخول الوقت
         due.lastOrNull { it.type == EvType.ADHKAR }?.let { Subha.notifyAdhkar(c, it.row) }
+        // الصمت عند دخول الوقت: الانتهاء أولًا، ثم البدء (بعد البيب إن وُجد)
+        if (due.any { it.type == EvType.SIL_OFF }) TimeSilence.end(c)
+        TimeSilence.check(c)
+        val silOn = due.lastOrNull { it.type == EvType.SIL_ON }
         val alert = due.filter { it.type == EvType.AT }.lastOrNull() ?: due.filter { it.type == EvType.PRE }.minByOrNull { it.minutes }
 
         PrayerWidget.updateAll(c)
         AlertScheduler.scheduleNext(c)
 
         if (alert == null) {
+            silOn?.let { TimeSilence.start(c, it.row, it.minutes) }
             pending.finish()
             return
         }
@@ -176,6 +191,7 @@ class AlertReceiver : BroadcastReceiver() {
             try {
                 Beeper.play(c, alert.type == EvType.AT)
             } finally {
+                silOn?.let { runCatching { TimeSilence.start(c, it.row, it.minutes) } }
                 pending.finish()
             }
         }.start()

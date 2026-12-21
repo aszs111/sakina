@@ -120,6 +120,7 @@ class GeofenceReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         GeofenceManager.sync(c)
+        TimeSilence.check(c)
         AlertScheduler.refreshAll(c)
         AutoCity.schedule(c)
         AutoCity.checkSoon(c)
@@ -130,10 +131,12 @@ class BootReceiver : BroadcastReceiver() {
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         if (intent.action == ACTION_SKIP) SilenceController.skipThisVisit(c)
+        if (intent.action == ACTION_END_TIMED) TimeSilence.end(c, notify = false)
     }
 
     companion object {
         const val ACTION_SKIP = "com.aszs111.sakina.SKIP"
+        const val ACTION_END_TIMED = "com.aszs111.sakina.END_TIMED"
     }
 }
 

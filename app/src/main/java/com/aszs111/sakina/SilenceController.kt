@@ -59,12 +59,15 @@ object SilenceController {
         if (activeLeft.isEmpty()) {
             WorkManager.getInstance(c).cancelUniqueWork(WORK)
             Notifs.cancelPending(c)
-            if (Store.silencedByApp(c)) {
+            if (Store.silencedByApp(c) && !Store.tsActive(c)) {
                 restore(c)
                 Notifs.restored(c)
             }
         }
     }
+
+    /** هل المستخدم داخل مسجد صمته فعّال الآن؟ */
+    fun mosqueActive(c: Context) = Store.isEnabled(c) && (Store.inside(c) - Store.skipped(c)).isNotEmpty()
 
     /** ينفّذه العامل بعد انتهاء مهلة الإشعار */
     @Synchronized
@@ -82,7 +85,7 @@ object SilenceController {
         Store.setSkipped(c, Store.skipped(c) + Store.inside(c))
         WorkManager.getInstance(c).cancelUniqueWork(WORK)
         Notifs.cancelPending(c)
-        if (Store.silencedByApp(c)) restore(c)
+        if (Store.silencedByApp(c) && !Store.tsActive(c)) restore(c)
         Notifs.skipped(c)
     }
 
@@ -91,7 +94,7 @@ object SilenceController {
     fun resetAll(c: Context) {
         WorkManager.getInstance(c).cancelUniqueWork(WORK)
         Notifs.cancelPending(c)
-        if (Store.silencedByApp(c)) restore(c)
+        if (Store.silencedByApp(c) && !Store.tsActive(c)) restore(c)
         Store.setInside(c, emptySet())
         Store.setSkipped(c, emptySet())
         Notifs.cancelStatus(c)
