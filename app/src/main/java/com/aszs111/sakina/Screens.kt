@@ -197,6 +197,23 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
             }
         }
 
+        // ---------- ورد القرآن ----------
+        item {
+            SCard(Modifier.clickable { WirdReminder.open(ctx) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ورد القرآن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "تنبيه الورد: " + WirdReminder.describe(ctx),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray,
+                        )
+                    }
+                    Button(onClick = { WirdReminder.open(ctx) }, shape = RoundedCornerShape(12.dp)) { Text("أكمل وردك") }
+                }
+            }
+        }
+
         // ---------- مواقيت اليوم ----------
         item {
             SCard {
@@ -288,6 +305,7 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
             }
         }
         item { MethodCard(tick = tick, onChanged = onRefresh) }
+        item { WirdCard(tick = tick, onChanged = onRefresh) }
         item { AlertsCard(tick = tick, onChanged = onRefresh) }
     }
 }
@@ -680,5 +698,60 @@ private fun WarnRow(text: String, button: String, onClick: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         TextButton(onClick = onClick) { Text(button) }
+    }
+}
+
+// ======================= تنبيه الورد (مثاني) =======================
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WirdCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = tick
+    val on = remember(t) { Store.wirdOn(ctx) }
+    val mode = remember(t) { Store.wirdMode(ctx) }
+    val prayer = remember(t) { Store.wirdPrayer(ctx) }
+    val offset = remember(t) { Store.wirdOffset(ctx) }
+
+    fun save(block: () -> Unit) { block(); WirdReminder.schedule(ctx); onChanged() }
+
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("تنبيه الورد اليومي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("يذكّرك بإكمال وردك، والضغط عليه يفتح «مثاني» على علامة الوقوف.",
+                    style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            }
+            Switch(checked = on, onCheckedChange = { v -> save { Store.setWirdOn(ctx, v) } })
+        }
+        if (on) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == "prayer", onClick = { save { Store.setWirdMode(ctx, "prayer") } }, label = { Text("بعد صلاة") })
+                FilterChip(selected = mode == "time", onClick = { save { Store.setWirdMode(ctx, "time") } }, label = { Text("وقت محدد") })
+            }
+            if (mode == "prayer") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("fajr" to "الفجر", "dhuhr" to "الظهر", "asr" to "العصر", "maghrib" to "المغرب", "isha" to "العشاء").forEach { (k, l) ->
+                        FilterChip(selected = prayer == k, onClick = { save { Store.setWirdPrayer(ctx, k) } }, label = { Text(l) })
+                    }
+                }
+                Text("بعد الصلاة بـ (دقائق)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 10, 15, 20, 30, 45, 60).forEach { m ->
+                        FilterChip(selected = offset == m, onClick = { save { Store.setWirdOffset(ctx, m) } }, label = { Text("$m") })
+                    }
+                }
+            } else {
+                OutlinedButton(onClick = {
+                    android.app.TimePickerDialog(ctx, { _, h, m -> save { Store.setWirdTime(ctx, h, m) } },
+                        Store.wirdHour(ctx), Store.wirdMinute(ctx), false).show()
+                }, shape = RoundedCornerShape(12.dp)) { Text("اختيار الوقت") }
+            }
+            Text(WirdReminder.describe(ctx), style = MaterialTheme.typography.bodyLarge, color = Green, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { WirdReminder.notify(ctx) }) { Text("تجربة التنبيه") }
+                OutlinedButton(onClick = { WirdReminder.open(ctx) }) { Text("فتح مثاني") }
+            }
+        }
     }
 }

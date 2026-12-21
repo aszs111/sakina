@@ -87,6 +87,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".WirdReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".PrayerWidget"
             android:exported="true"
             android:label="الصلاة القادمة (عريض)">

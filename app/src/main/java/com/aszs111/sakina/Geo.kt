@@ -123,6 +123,7 @@ class BootReceiver : BroadcastReceiver() {
         AlertScheduler.refreshAll(c)
         AutoCity.schedule(c)
         AutoCity.checkSoon(c)
+        WirdReminder.schedule(c)
     }
 }
 

@@ -130,6 +130,7 @@ object AlertScheduler {
     fun refreshAll(c: Context) {
         Store.setLastAlert(c, System.currentTimeMillis())
         scheduleNext(c)
+        WirdReminder.schedule(c)
         PrayerWidget.updateAll(c)
     }
 }

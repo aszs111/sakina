@@ -147,4 +147,18 @@ object Store {
 
     fun mutedStreams(c: Context): Set<String> = sp(c).getStringSet("mutedStreams", emptySet())!!.toSet()
     fun setMutedStreams(c: Context, v: Set<String>) = sp(c).edit().putStringSet("mutedStreams", HashSet(v)).commit()
+
+    // ---------- تنبيه الورد (مثاني) ----------
+    fun wirdOn(c: Context) = sp(c).getBoolean("wirdOn", false)
+    fun setWirdOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("wirdOn", v).commit()
+    /** "time" وقت محدد، أو "prayer" بعد صلاة */
+    fun wirdMode(c: Context): String = sp(c).getString("wirdMode", "prayer")!!
+    fun setWirdMode(c: Context, v: String) = sp(c).edit().putString("wirdMode", v).commit()
+    fun wirdHour(c: Context) = sp(c).getInt("wirdHour", 21)
+    fun wirdMinute(c: Context) = sp(c).getInt("wirdMinute", 0)
+    fun setWirdTime(c: Context, h: Int, m: Int) = sp(c).edit().putInt("wirdHour", h).putInt("wirdMinute", m).commit()
+    fun wirdPrayer(c: Context): String = sp(c).getString("wirdPrayer", "fajr")!!
+    fun setWirdPrayer(c: Context, v: String) = sp(c).edit().putString("wirdPrayer", v).commit()
+    fun wirdOffset(c: Context) = sp(c).getInt("wirdOffset", 15)
+    fun setWirdOffset(c: Context, v: Int) = sp(c).edit().putInt("wirdOffset", v).commit()
 }

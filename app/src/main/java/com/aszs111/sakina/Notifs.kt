@@ -16,6 +16,8 @@ class SakinaApp : Application() {
         PrayerNotifs.createChannel(this)
         AlertScheduler.scheduleNext(this)
         AutoCity.schedule(this)
+        WirdReminder.createChannel(this)
+        WirdReminder.schedule(this)
     }
 }
 
