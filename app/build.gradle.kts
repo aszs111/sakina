@@ -63,6 +63,5 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.batoulapps.adhan:adhan:1.2.1")
-    implementation("io.github.cosinekitty:astronomy:2.1.19")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
 }
