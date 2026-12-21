@@ -20,7 +20,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 /** نوع الحدث: تنبيه قبل الصلاة، تنبيه عند دخول الوقت، تحديث الودجت فقط */
-enum class EvType { PRE, AT, REFRESH, ADHKAR, SIL_ON, SIL_OFF }
+enum class EvType { PRE, AT, REFRESH, ADHKAR, SIL_ON, SIL_OFF, ECL_DAY, ECL_NOW }
 
 data class AlertEvent(val time: Long, val type: EvType, val row: PrayerRow, val minutes: Int = 0)
 
@@ -53,6 +53,11 @@ object AlertScheduler {
                 pre.forEach { m -> out += AlertEvent(t - m * 60_000L, EvType.PRE, r, m) }
                 if (atTime) out += AlertEvent(t, EvType.AT, r)
             }
+        }
+        // الكسوف والخسوف المرئي في المدينة: قبل يوم، وعند بدايته
+        if (Store.eclAlerts(c) && rows.isNotEmpty()) runCatching { Eclipses.nextVisible(c) }.getOrNull()?.let { e ->
+            out += AlertEvent(e.visFrom!! - 86_400_000L, EvType.ECL_DAY, rows.first())
+            out += AlertEvent(e.visFrom, EvType.ECL_NOW, rows.first())
         }
         // منتصف الليل: يتغير اليوم والتاريخ في الودجت
         if (rows.isNotEmpty()) {
@@ -137,6 +142,8 @@ object AlertScheduler {
         if (e.type == EvType.ADHKAR) return "أذكار ما بعد $what"
         if (e.type == EvType.SIL_ON) return "صمت $what ${PrayerNotifs.minutesText(e.minutes)}"
         if (e.type == EvType.SIL_OFF) return "رجوع الصوت بعد $what"
+        if (e.type == EvType.ECL_DAY) return "تذكير بالكسوف أو الخسوف غدًا"
+        if (e.type == EvType.ECL_NOW) return "بداية الكسوف أو الخسوف"
         return if (e.type == EvType.AT) "دخول وقت $what" else "قبل $what بـ${PrayerNotifs.minutesText(e.minutes)}"
     }
 
@@ -170,6 +177,9 @@ class AlertReceiver : BroadcastReceiver() {
 
         // إن اجتمع أكثر من تنبيه في اللحظة نفسها فالأولوية لتنبيه دخول الوقت
         due.lastOrNull { it.type == EvType.ADHKAR }?.let { Subha.notifyAdhkar(c, it.row) }
+        due.firstOrNull { it.type == EvType.ECL_DAY || it.type == EvType.ECL_NOW }?.let { ev ->
+            runCatching { Eclipses.nextVisible(c)?.let { Eclipses.notify(c, it, ev.type == EvType.ECL_DAY) } }
+        }
         // الصمت عند دخول الوقت: الانتهاء أولًا، ثم البدء (بعد البيب إن وُجد)
         if (due.any { it.type == EvType.SIL_OFF }) TimeSilence.end(c)
         TimeSilence.check(c)

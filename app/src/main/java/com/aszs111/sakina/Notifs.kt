@@ -18,6 +18,7 @@ class SakinaApp : Application() {
         AutoCity.schedule(this)
         WirdReminder.createChannel(this)
         Subha.createChannel(this)
+        Eclipses.createChannel(this)
         WirdReminder.schedule(this)
     }
 }

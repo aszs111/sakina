@@ -212,4 +212,8 @@ object Store {
     fun tsUntil(c: Context) = sp(c).getLong("tsUntil", 0L)
     fun setTsActive(c: Context, v: Boolean, until: Long, name: String) =
         sp(c).edit().putBoolean("tsActive", v).putLong("tsUntil", until).putString("tsName", name).commit()
+
+    // ---------- الكسوف والخسوف ----------
+    fun eclAlerts(c: Context) = sp(c).getBoolean("eclAlerts", true)
+    fun setEclAlerts(c: Context, v: Boolean) = sp(c).edit().putBoolean("eclAlerts", v).commit()
 }

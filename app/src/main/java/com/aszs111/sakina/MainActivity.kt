@@ -90,13 +90,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { SakinaTheme { MainScreen() } }
+        val startTab = if (intent?.getStringExtra("open") == "eclipses") 4 else 0
+        setContent { SakinaTheme { MainScreen(startTab) } }
     }
 }
 
 
 @Composable
-fun MainScreen() {
+fun MainScreen(startTab: Int = 0) {
     val ctx = LocalContext.current
     // يتغير كلما عدنا للتطبيق أو حدث تعديل، فيعيد قراءة الحالة
     var tick by remember { mutableIntStateOf(0) }
@@ -117,7 +118,7 @@ fun MainScreen() {
             }
         }
     }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(startTab) }
 
     // قراءة الحالة (تعتمد على tick)
     val t = tick
@@ -146,14 +147,15 @@ fun MainScreen() {
     // ٠ المواقيت (الرئيسية) — ٢ الإعدادات — ١ صمت المسجد (من داخل الإعدادات)
     androidx.activity.compose.BackHandler(enabled = tab != 0 && !mapOpen && !cityMapOpen) { tab = if (tab == 1) 2 else 0 }
     Header(
-        title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; 3 -> "تغيّر المواقيت"; else -> "سكينة" },
+        title = when (tab) { 1 -> "صمت المسجد"; 2 -> "الإعدادات"; 3 -> "تغيّر المواقيت"; 4 -> "الكسوف والخسوف"; else -> "سكينة" },
         onBack = if (tab == 0) null else ({ tab = if (tab == 1) 2 else 0 }),
         onSettings = if (tab == 0) ({ tab = 2 }) else null,
     )
     Box(Modifier.weight(1f).navigationBarsPadding()) {
     when (tab) {
-    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 }, onCityMap = { cityMapOpen = true })
+    0 -> TimesTab(tick = t, onRefresh = { refresh() }, goSettings = { tab = 2 }, onOpenTrends = { tab = 3 }, onCityMap = { cityMapOpen = true }, onOpenEclipses = { tab = 4 })
     3 -> TrendsScreen()
+    4 -> EclipseScreen()
     2 -> SettingsTab(tick = t, onRefresh = { refresh() }, onOpenMosques = { tab = 1 }, onCityMap = { cityMapOpen = true }, onShowTips = { showTips = true })
     else -> LazyColumn(
         modifier = Modifier.fillMaxSize(),

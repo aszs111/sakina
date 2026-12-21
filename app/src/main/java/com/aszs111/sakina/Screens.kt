@@ -77,7 +77,7 @@ import java.util.TimeZone
 
 // ======================= تبويب المواقيت =======================
 @Composable
-fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTrends: () -> Unit, onCityMap: () -> Unit) {
+fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTrends: () -> Unit, onCityMap: () -> Unit, onOpenEclipses: () -> Unit = {}) {
     val ctx = LocalContext.current
     val t = tick
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -195,6 +195,29 @@ fun TimesTab(tick: Int, onRefresh: () -> Unit, goSettings: () -> Unit, onOpenTre
                     Icon(Icons.Filled.DateRange, null, tint = Green)
                     Spacer(Modifier.width(6.dp))
                     Text("تغيّر المواقيت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // ---------- الكسوف والخسوف ----------
+        item {
+            var line by remember { mutableStateOf("") }
+            LaunchedEffect(t) {
+                line = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { eclNextLine(ctx, Eclipses.nextVisible(ctx)) }.getOrDefault("")
+                }
+            }
+            OutlinedButton(
+                onClick = onOpenEclipses,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                EclIcon("lunar", "total", 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("الكسوف والخسوف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 }
             }
         }
@@ -336,6 +359,7 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
         item { HighLatCard(tick = tick, onChanged = onRefresh) }
         item { WirdCard(tick = tick, onChanged = onRefresh) }
         item { AdhkarCard(tick = tick, onChanged = onRefresh) }
+        item { EclipseAlertCard(tick = tick, onChanged = onRefresh) }
         item {
             SCard(Modifier.clickable { onShowTips() }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1021,6 +1045,24 @@ fun HighLatCard(tick: Int, onChanged: () -> Unit) {
             listOf("middle" to "منتصف الليل", "seventh" to "سُبع الليل", "twilight" to "بزاوية الشفق").forEach { (k, l) ->
                 FilterChip(selected = cur == k, onClick = { save(k) }, label = { Text(l) })
             }
+        }
+    }
+}
+
+@Composable
+fun EclipseAlertCard(tick: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val on = remember(tick) { Store.eclAlerts(ctx) }
+    SCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EclIcon("solar", "annular", 40.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("تذكير الكسوف والخسوف", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("إشعار قبل يوم، وآخر عند بدايته، لكل كسوف أو خسوف يُرى في مدينتك (عدا خسوف شبه الظل لخفائه).",
+                    style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            }
+            Switch(checked = on, onCheckedChange = { v -> Store.setEclAlerts(ctx, v); AlertScheduler.refreshAll(ctx); onChanged() })
         }
     }
 }
