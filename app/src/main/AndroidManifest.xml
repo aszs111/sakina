@@ -40,6 +40,18 @@
             android:screenOrientation="portrait" />
 
         <receiver
+            android:name=".DateWidget"
+            android:exported="true"
+            android:label="التاريخ الهجري">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_date_info" />
+        </receiver>
+
+        <receiver
             android:name=".QiblaWidget"
             android:exported="true"
             android:label="القبلة">

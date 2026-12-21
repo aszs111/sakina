@@ -104,13 +104,13 @@ object Prayer {
         SimpleDateFormat("EEEE d MMMM yyyy", Locale("ar")).apply { timeZone = tz(c) }.format(Date())
 
     fun hijriOf(c: Context, d: Date): String = runCatching {
-        val f = android.icu.text.SimpleDateFormat("d MMMM y", ULocale("ar@calendar=islamic-umalqura"))
+        val f = android.icu.text.SimpleDateFormat("d MMMM y", ULocale("ar@calendar=islamic-umalqura;numbers=arab"))
         f.timeZone = android.icu.util.TimeZone.getTimeZone(tz(c).id)
         f.format(d) + " هـ"
     }.getOrDefault("")
 
     fun hijri(c: Context): String = runCatching {
-        val f = android.icu.text.SimpleDateFormat("d MMMM y", ULocale("ar@calendar=islamic-umalqura"))
+        val f = android.icu.text.SimpleDateFormat("d MMMM y", ULocale("ar@calendar=islamic-umalqura;numbers=arab"))
         f.timeZone = android.icu.util.TimeZone.getTimeZone(tz(c).id)
         f.format(Date()) + " هـ"
     }.getOrDefault("")

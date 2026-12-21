@@ -43,6 +43,16 @@ object AlertScheduler {
                 if (atTime) out += AlertEvent(t, EvType.AT, r)
             }
         }
+        // منتصف الليل: يتغير اليوم والتاريخ في الودجت
+        if (rows.isNotEmpty()) {
+            val cal = java.util.Calendar.getInstance(Prayer.tz(c))
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+            cal.set(java.util.Calendar.SECOND, 5); cal.set(java.util.Calendar.MILLISECOND, 0)
+            for (k in 0..1) {
+                cal.add(java.util.Calendar.DAY_OF_YEAR, if (k == 0) 0 else 1)
+                out += AlertEvent(cal.timeInMillis, EvType.REFRESH, rows.first())
+            }
+        }
         return out.sortedBy { it.time }
     }
 
@@ -278,6 +288,7 @@ class PrayerWidget : AppWidgetProvider() {
             val small = mgr.getAppWidgetIds(ComponentName(c, PrayerWidgetSmall::class.java))
             if (small.isNotEmpty()) PrayerWidgetSmall.update(c, mgr, small)
             QiblaWidget.updateAll(c)
+            DateWidget.updateAll(c)
         }
 
         fun update(c: Context, mgr: AppWidgetManager, ids: IntArray) {
