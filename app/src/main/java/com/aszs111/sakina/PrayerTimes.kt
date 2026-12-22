@@ -281,3 +281,7 @@ object CityApi {
         return null
     }
 }
+
+/** الأرقام المشرقية في الواجهة (٠١٢٣…) */
+fun String.arDigits(): String = buildString { this@arDigits.forEach { ch -> append(if (ch in '0'..'9') '٠' + (ch - '0') else if (ch == '.') '٫' else ch) } }
+fun Int.ar(): String = toString().arDigits()

@@ -75,7 +75,7 @@ object Notifs {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
     fun pending(c: Context, name: String, delay: Int) {
-        val n = base(c, "دخلت $name", "سيتحول الجوال إلى الصامت التام بعد $delay ثانية.")
+        val n = base(c, "دخلت $name", "سيتحول الجوال إلى الصامت التام بعد ${delay.ar()} ثانية.")
             .addAction(skipAction(c, "ليس هذه المرة"))
             .setTimeoutAfter(delay * 1000L + 2000L)
             .build()

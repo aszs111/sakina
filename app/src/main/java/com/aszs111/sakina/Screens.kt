@@ -343,7 +343,7 @@ fun SettingsTab(tick: Int, onRefresh: () -> Unit, onOpenMosques: () -> Unit, onC
                     Column(Modifier.weight(1f)) {
                         Text("صمت المسجد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            (if (on) "يعمل" else "متوقف") + " — " + if (count == 0) "لا مساجد بعد" else "$count مسجد",
+                            (if (on) "يعمل" else "متوقف") + " — " + if (count == 0) "لا مساجد بعد" else "${count.ar()} مسجد",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.Gray,
                         )
@@ -666,7 +666,7 @@ fun AlertsCard(tick: Int, onChanged: () -> Unit) {
                     onClick = {
                         save { Store.setPreMinutes(ctx, if (sel) pre - m else pre + m) }
                     },
-                    label = { Text("$m") },
+                    label = { Text(m.ar()) },
                 )
             }
         }
@@ -806,7 +806,7 @@ fun WirdCard(tick: Int, onChanged: () -> Unit) {
                 Text("بعد الصلاة بـ (دقائق)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 10, 15, 20, 30, 45, 60).forEach { m ->
-                        FilterChip(selected = offset == m, onClick = { save { Store.setWirdOffset(ctx, m) } }, label = { Text("$m") })
+                        FilterChip(selected = offset == m, onClick = { save { Store.setWirdOffset(ctx, m) } }, label = { Text(m.ar()) })
                     }
                 }
             } else {
@@ -847,7 +847,7 @@ fun AdhkarCard(tick: Int, onChanged: () -> Unit) {
             Text("بعد الأذان بـ (دقائق) — وقت الإقامة والصلاة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(10, 15, 20, 25, 30, 35, 40).forEach { m ->
-                    FilterChip(selected = off == m, onClick = { save { Store.setAdhkarOffset(ctx, m) } }, label = { Text("$m") })
+                    FilterChip(selected = off == m, onClick = { save { Store.setAdhkarOffset(ctx, m) } }, label = { Text(m.ar()) })
                 }
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -891,7 +891,7 @@ private fun CustomMethodBox(tick: Int, onChanged: () -> Unit) {
         Text("كلما صغرت الزاوية تأخر الفجر. أم القرى ١٨٫٥°.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(14f, 15f, 16f, 17f, 18f, 18.5f, 19.5f).forEach { v ->
-                FilterChip(selected = fa == v, onClick = { faSlide = v; save { Store.setFajrAngle(ctx, v) } }, label = { Text("${f1(v)}°") })
+                FilterChip(selected = fa == v, onClick = { faSlide = v; save { Store.setFajrAngle(ctx, v) } }, label = { Text("${f1(v).arDigits()}°") })
             }
         }
         androidx.compose.material3.Slider(
@@ -920,7 +920,7 @@ private fun CustomMethodBox(tick: Int, onChanged: () -> Unit) {
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(14f, 15f, 16f, 17f, 18f).forEach { v ->
-                    FilterChip(selected = ia == v, onClick = { save { Store.setIshaAngle(ctx, v) } }, label = { Text("${f1(v)}°") })
+                    FilterChip(selected = ia == v, onClick = { save { Store.setIshaAngle(ctx, v) } }, label = { Text("${f1(v).arDigits()}°") })
                 }
             }
         }

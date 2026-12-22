@@ -296,9 +296,9 @@ object PrayerNotifs {
     fun minutesText(m: Int): String = when {
         m == 1 -> "دقيقة"
         m == 2 -> "دقيقتان"
-        m in 3..10 -> "$m دقائق"
-        m % 60 == 0 && m >= 60 -> if (m == 60) "ساعة" else "${m / 60} ساعات"
-        else -> "$m دقيقة"
+        m in 3..10 -> "${m.ar()} دقائق"
+        m % 60 == 0 && m >= 60 -> if (m == 60) "ساعة" else "${(m / 60).ar()} ساعات"
+        else -> "${m.ar()} دقيقة"
     }
 }
 

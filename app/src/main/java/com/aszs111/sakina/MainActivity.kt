@@ -480,7 +480,7 @@ private fun MosqueItem(m: Mosque, isInside: Boolean, onClick: () -> Unit, onTogg
             Column(Modifier.weight(1f)) {
                 Text(m.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "نطاق ${m.radius} م" + if (isInside) " — أنت داخله الآن" else "",
+                    "نطاق ${m.radius.ar()} م" + if (isInside) " — أنت داخله الآن" else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isInside) Gold else Color.Gray,
                 )
@@ -609,7 +609,7 @@ private fun MosqueDialog(initial: Draft, onOpenMap: (Draft) -> Unit, onDismiss: 
                 } else {
                     lat = loc.latitude; lng = loc.longitude
                     Store.setLast(ctx, loc.latitude, loc.longitude)
-                    info = "تم — دقة القياس نحو ${loc.accuracy.toInt()} م"
+                    info = "تم — دقة القياس نحو ${loc.accuracy.toInt().ar()} م"
                 }
             }
             .addOnFailureListener { locating = false; info = "تعذّر تحديد الموقع." }
@@ -670,7 +670,7 @@ private fun MosqueDialog(initial: Draft, onOpenMap: (Draft) -> Unit, onDismiss: 
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("نصف قطر النطاق: ${radius.toInt()} م", style = MaterialTheme.typography.titleMedium)
+                Text("نصف قطر النطاق: ${radius.toInt().ar()} م", style = MaterialTheme.typography.titleMedium)
                 Slider(value = radius, onValueChange = { radius = it }, valueRange = 40f..300f, steps = 25)
                 Text(
                     "يصمت الجوال إذا دخلت هذه الدائرة ويرجع إذا خرجت منها. ٨٠–١٠٠ م مناسب لأغلب المساجد.",
