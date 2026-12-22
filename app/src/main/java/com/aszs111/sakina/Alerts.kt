@@ -196,7 +196,10 @@ class AlertReceiver : BroadcastReceiver() {
         }
         val reason = Beeper.blockReason(c)
         PrayerNotifs.show(c, alert, reason)
-        Store.setLastFired(c, now, AlertScheduler.describe(alert) + (reason?.let { " — بلا صوت: $it" } ?: " — بصوت"))
+        val late = ((now - alert.time) / 60_000L).toInt()
+        Store.setLastFired(c, now, AlertScheduler.describe(alert) + (reason?.let { " — بلا صوت: $it" } ?: " — بصوت") +
+            (if (late >= 1) " — تأخر ${PrayerNotifs.minutesText(late)} عن موعده" else ""))
+        if (late >= 2) Store.setLateCount(c, Store.lateCount(c) + 1)
         Thread {
             try {
                 Beeper.play(c, alert.type == EvType.AT)
@@ -272,7 +275,12 @@ object PrayerNotifs {
         if (!Perms.notifications(c)) return
         val title = when (e.type) {
             EvType.AT -> if (e.row.key == "sunrise") "أشرقت الشمس" else "حان وقت صلاة ${e.row.name}"
-            else -> "بقي ${minutesText(e.minutes)} على ${if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"}"
+            else -> {
+                // المتبقي فعلًا الآن، لا المدة المضبوطة؛ فلو تأخر النظام في إيقاظ التطبيق بقي النص صحيحًا
+                val left = kotlin.math.ceil((e.row.time.time - System.currentTimeMillis()) / 60_000.0).toInt().coerceAtLeast(0)
+                val what = if (e.row.key == "sunrise") "الشروق" else "صلاة ${e.row.name}"
+                if (left <= 0) "حان وقت $what" else "بقي ${minutesText(left)} على $what"
+            }
         }
         val text = "${e.row.name}: ${Prayer.formatTime(c, e.row.time)}" + (Store.cityName(c)?.let { " — $it" } ?: "") +
             (reason?.let { "\n(بلا صوت لأن $it)" } ?: "")

@@ -216,4 +216,8 @@ object Store {
     // ---------- الكسوف والخسوف ----------
     fun eclAlerts(c: Context) = sp(c).getBoolean("eclAlerts", true)
     fun setEclAlerts(c: Context, v: Boolean) = sp(c).edit().putBoolean("eclAlerts", v).commit()
+
+    /** عدد التنبيهات التي أيقظ النظام التطبيق لها متأخرًا دقيقتين فأكثر */
+    fun lateCount(c: Context) = sp(c).getInt("lateCount", 0)
+    fun setLateCount(c: Context, v: Int) = sp(c).edit().putInt("lateCount", v).apply()
 }

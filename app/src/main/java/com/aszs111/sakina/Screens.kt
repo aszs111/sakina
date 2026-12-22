@@ -725,6 +725,28 @@ fun AlertsCard(tick: Int, onChanged: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = Color.Gray,
         )
+        val late = remember(t) { Store.lateCount(ctx) }
+        if (late > 0) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .background(Color(0xFFFFF1E0), RoundedCornerShape(12.dp))
+                    .padding(10.dp)
+            ) {
+                Text("نظام جوالك أخّر بعض التنبيهات عن موعدها", fontWeight = FontWeight.Bold, color = Color(0xFFB3501E))
+                Text(
+                    "بعض الجوالات (أوبو وريلمي وشاومي وغيرها) تجمّد التطبيقات لتوفير البطارية فيتأخر التنبيه. " +
+                        "اسمح لسكينة بالعمل في الخلفية: إعدادات التطبيق ← البطارية ← «السماح بالنشاط في الخلفية» أو «بلا قيود»، وفعّل «التشغيل التلقائي» إن وُجد.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!Perms.battery(ctx)) OutlinedButton(onClick = { runCatching { ctx.startActivity(Perms.batteryIntent(ctx)) } }) { Text("إيقاف توفير البطارية") }
+                    OutlinedButton(onClick = { runCatching { ctx.startActivity(Perms.appSettingsIntent(ctx)) } }) { Text("إعدادات التطبيق") }
+                }
+                TextButton(onClick = { Store.setLateCount(ctx, 0); onChanged() }) { Text("أخفِ هذا التنبيه") }
+            }
+        }
         Button(
             onClick = {
                 AlertScheduler.scheduleTest(ctx)
